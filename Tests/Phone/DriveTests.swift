@@ -63,6 +63,54 @@ import XCTest
           .waitForExistence(timeout: 8), app.debugDescription)
       capture("FoundTrack")
     }
+    func testLyricsDisplays() throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--controls", "--initial-gallery"]
+      app.launch()
+      let menu = app.buttons["Playback options"]
+      XCTAssertTrue(menu.waitForExistence(timeout: 12), app.debugDescription)
+      menu.tap()
+      XCTAssertTrue(app.buttons["AirPlay"].waitForExistence(timeout: 4), app.debugDescription)
+      XCTAssertTrue(app.buttons["Picture in Picture"].exists)
+      capture("LyricsOutputs")
+      app.buttons["AirPlay"].tap()
+      let show = app.buttons["Show fullscreen"]
+      XCTAssertTrue(show.waitForExistence(timeout: 4), app.debugDescription)
+      capture("AirPlayHelp")
+      show.tap()
+      XCTAssertTrue(menu.waitForNonExistence(timeout: 4))
+      XCTAssertTrue(
+        app.descendants(matching: .any)["kinetic-ink"].firstMatch.waitForExistence(timeout: 4))
+      capture("CleanStage")
+    }
+
+    func testPictureInPicture() async throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--controls", "--initial-gallery"]
+      app.launch()
+      let menu = app.buttons["Playback options"]
+      XCTAssertTrue(menu.waitForExistence(timeout: 12))
+      menu.tap()
+      let launch = app.buttons["Picture in Picture"]
+      XCTAssertTrue(launch.waitForExistence(timeout: 5))
+      try XCTSkipUnless(launch.isEnabled, "This simulator has no PiP host")
+      launch.tap()
+      try await Task.sleep(for: .seconds(6))
+      capture("PictureOnPlayer")
+      XCTAssertFalse(app.alerts.firstMatch.exists, app.debugDescription)
+      XCUIDevice.shared.press(.home)
+      try await Task.sleep(for: .seconds(3))
+      capture("PictureOnHome")
+      app.activate()
+      XCTAssertTrue(menu.waitForExistence(timeout: 6), app.debugDescription)
+      menu.tap()
+      let close = app.buttons["Close Picture in Picture"]
+      if close.waitForExistence(timeout: 3) { close.tap() }
+      XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
     func testPortraitPlayback() throws {
       continueAfterFailure = false
       let app = XCUIApplication()

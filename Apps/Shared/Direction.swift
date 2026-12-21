@@ -111,6 +111,7 @@ struct StageDesign: Sendable {
     pair = displayed.pair
     pace = displayed.pace
     if lighting {
+      contrast = displayed.contrast
       hues = displayed.hues
       direction = displayed.direction
       usesAnalyzedPalette = displayed.usesAnalyzedPalette

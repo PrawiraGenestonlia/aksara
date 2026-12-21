@@ -12,7 +12,7 @@ extension RoomMode {
 }
 #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
   #if REHEARSAL
-    let previewArguments = [
+    let previewArguments = CommandLine.arguments.contains("--proof") ? CommandLine.arguments : [
       "--proof", "--preview-library", "--idle", "--initial-gallery", "--intro",
     ]
   #else

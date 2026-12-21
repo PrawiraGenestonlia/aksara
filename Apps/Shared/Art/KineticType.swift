@@ -36,6 +36,9 @@ struct KineticType: SurfaceBridge {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let environment: MTLRenderPipelineState?
+    #if os(tvOS)
+      let scenery, finish: MTLRenderPipelineState?
+    #endif
     let ink, cloud, veil, soften, vertical, light, wisps, threads,
       connectingLight: MTLRenderPipelineState
     init?() {
@@ -52,7 +55,11 @@ struct KineticType: SurfaceBridge {
         d.fragmentFunction = library.makeFunction(name: name + "Fragment")
         let color = d.colorAttachments[0]!
         color.pixelFormat = mono ? .r8Unorm : .bgra8Unorm
-        color.isBlendingEnabled = true
+        color.isBlendingEnabled = !["environment", "scenery", "finishStage"].contains(name)
+        if name == "scenery" {
+          d.colorAttachments[1].pixelFormat = .bgra8Unorm
+          d.colorAttachments[2].pixelFormat = .rg16Unorm
+        }
         color.sourceRGBBlendFactor = .one
         color.sourceAlphaBlendFactor = .one
         color.destinationRGBBlendFactor = .oneMinusSourceAlpha
@@ -67,6 +74,10 @@ struct KineticType: SurfaceBridge {
         let threads = create("thread"), let wisps = create("evaporation"),
         let connectingLight = create("connection")
       else { return nil }
+      #if os(tvOS)
+        scenery = create("scenery", vertex: "plane")
+        finish = create("finishStage", vertex: "plane")
+      #endif
       environment = create("environment", vertex: "plane")
       self.veil = veil
       self.soften = soften
@@ -101,6 +112,39 @@ struct KineticType: SurfaceBridge {
   private var cache = [Int: Sheet]()
   private var stamp: Stamp?
   private var silhouette, diffuse, projection: MTLTexture?
+  #if os(tvOS)
+    private struct Plates {
+      let scene, ink, uv: MTLTexture
+      init?(_ device: MTLDevice, _ width: Int, _ height: Int) {
+        func texture(_ format: MTLPixelFormat) -> MTLTexture? {
+          let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: format, width: width, height: height, mipmapped: false)
+          desc.storageMode = .private
+          desc.usage = [.renderTarget, .shaderRead]
+          return device.makeTexture(descriptor: desc)
+        }
+        guard let a = texture(.bgra8Unorm), let b = texture(.bgra8Unorm),
+          let c = texture(.rg16Unorm)
+        else { return nil }
+        scene = a
+        ink = b
+        uv = c
+      }
+      func renderPass() -> MTLRenderPassDescriptor {
+        let pass = MTLRenderPassDescriptor()
+        for (slot, map) in [scene, ink, uv].enumerated() {
+          let a = pass.colorAttachments[slot]!
+          a.texture = map
+          a.loadAction = .dontCare
+          a.storeAction = .store
+        }
+        return pass
+      }
+    }
+    private var plates: Plates?
+    private var budget = StageBudget()
+    private let pending = DispatchSemaphore(value: 2)
+  #endif
   private var state: KineticType?
   private var reported = false
   private var unsupported = [Int: Cue]()
@@ -113,6 +157,11 @@ struct KineticType: SurfaceBridge {
   init() {
     super.init(frame: .zero, device: Self.engine?.device)
     colorPixelFormat = .bgra8Unorm
+    #if os(macOS)
+      colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+    #else
+      (layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+    #endif
     clearColor = MTLClearColorMake(0, 0, 0, 0)
     framebufferOnly = true
     isPaused = true
@@ -236,6 +285,16 @@ struct KineticType: SurfaceBridge {
       fail(s)
       return
     }
+    #if os(tvOS)
+      // A queued triple-buffered 4K frame can leave the main thread waiting on
+      // nextDrawable. Skip work rather than block playback, and sample the latest clock.
+      guard pending.wait(timeout: .now()) == .success else {
+        budget.missed()
+        return
+      }
+      var submitted = false
+      defer { if !submitted { pending.signal() } }
+    #endif
     let key = Stamp(
       seed: s.style.seed, edition: s.style.edition.rawValue, world: s.world.rawValue,
       score: s.score.seed,
@@ -414,6 +473,9 @@ struct KineticType: SurfaceBridge {
       }
     } else {
       projection = nil
+      #if os(tvOS)
+        plates = nil
+      #endif
     }
     guard let encoder = command.makeRenderCommandEncoder(descriptor: output) else { return }
     if let bridge {
@@ -459,9 +521,26 @@ struct KineticType: SurfaceBridge {
       encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: PrintedPhrase.points)
     }
     encoder.endEncoding()
-    if inWorld, let projection, let pipeline = gpu.environment,
-      let environment = command.makeRenderCommandEncoder(descriptor: pass)
-    {
+    if inWorld, let projection, let standard = gpu.environment {
+      var surface = pass
+      var pipeline = standard
+      #if os(tvOS)
+        budget.select(s.world.rawValue)
+        let height = min(projection.height, budget.height)
+        let width = max(1, projection.width * height / projection.height)
+        var layers: Plates?
+        if height < projection.height, let scenery = gpu.scenery, gpu.finish != nil {
+          if plates?.scene.width != width || plates?.scene.height != height {
+            plates = Plates(gpu.device, width, height)
+          }
+          if let plates {
+            layers = plates
+            surface = plates.renderPass()
+            pipeline = scenery
+          }
+        }
+      #endif
+      guard let environment = command.makeRenderCommandEncoder(descriptor: surface) else { return }
       environment.label = "World • " + s.world.name
       // An accent can open the dome, change the sky or tilt a fan. Keep
       // those reactions continuous and tied to cue time, even after scrubbing.
@@ -472,8 +551,12 @@ struct KineticType: SurfaceBridge {
         let x = max(0, min(1, Float(near) / 460_000))
         chapter += (Float(s.score.journey.accents[i].rawValue) - 1) * x * x * (3 - 2 * x)
       }
+      var roomViewport = viewport
+      #if os(tvOS)
+        if let layers { roomViewport.z = Float(min(layers.scene.width, layers.scene.height)) }
+      #endif
       let world = [
-        viewport, V(time, Float(s.world.rawValue), motion, Float(s.still ? 0 : arc.light)),
+        roomViewport, V(time, Float(s.world.rawValue), motion, Float(s.still ? 0 : arc.light)),
         u.accent, u.light,
         V(u.rhythm.x, shadow == nil ? 0 : 1, s.controls ? 1 : 0, chapter),
       ]
@@ -483,8 +566,44 @@ struct KineticType: SurfaceBridge {
       environment.setFragmentBytes(world, length: 5 * MemoryLayout<V>.stride, index: 0)
       environment.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
       environment.endEncoding()
+      #if os(tvOS)
+        if let layers, let finish = gpu.finish {
+          pass.colorAttachments[0].loadAction = .dontCare
+          guard let final = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+          final.label = "Native-resolution lettering"
+          final.setRenderPipelineState(finish)
+          final.setFragmentTexture(projection, index: 0)
+          final.setFragmentTexture(layers.scene, index: 1)
+          final.setFragmentTexture(layers.ink, index: 2)
+          final.setFragmentTexture(layers.uv, index: 3)
+          final.setFragmentBytes(world, length: 5 * MemoryLayout<V>.stride, index: 0)
+          final.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+          final.endEncoding()
+        }
+      #endif
     }
-    command.present(drawable)
+    #if os(tvOS)
+      let gate = pending
+      let frameID = s.world.rawValue
+      let measuredHeight = budget.height
+      command.addCompletedHandler { [weak self] buffer in
+        gate.signal()
+        if inWorld {
+          let interval = (buffer.gpuEndTime - buffer.gpuStartTime) * 1_000
+          Task { @MainActor in
+            self?.budget.record(milliseconds: interval, scene: frameID, height: measuredHeight)
+          }
+        }
+      }
+      submitted = true
+    #endif
+    #if os(tvOS) && !targetEnvironment(simulator)
+      // SwiftUI and the ink layer finish at different times. Keep consecutive
+      // drawable presentations at least two display ticks apart on a 60 Hz TV.
+      command.present(drawable, afterMinimumDuration: 1.0 / 30.0)
+    #else
+      command.present(drawable)
+    #endif
     command.commit()
     // Warm the following atlas after presentation, well before the boundary.
     // Skip busy frames, short attacks and background playback.

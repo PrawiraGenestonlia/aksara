@@ -31,6 +31,8 @@ To keep changes made in that worktree, use `git switch -c experiment/theatre-lig
 | Which words are current? | [NowPlaying.swift](../Apps/Streaming/NowPlaying.swift) joins the track, clock, selected recording and view. [LyricsLibrary.swift](../Packages/AksaraKit/Sources/AksaraKit/LyricsLibrary.swift) resolves lyrics. [Import.swift](../Packages/AksaraKit/Sources/AksaraKit/Import.swift), [Phrasing.swift](../Packages/AksaraKit/Sources/AksaraKit/Phrasing.swift) and [Choreography.swift](../Packages/AksaraKit/Sources/AksaraKit/Choreography.swift) prepare timed text. |
 | Who picks the art? | [LocalDirection.swift](../Apps/Streaming/LocalDirection.swift), [MiniLM.swift](../Apps/Streaming/MiniLM.swift), [Direction.swift](../Apps/Shared/Direction.swift) and [ScenePair.swift](../Apps/Shared/Art/ScenePair.swift) rank paired designs. The on-device Foundation Models path is optional on Mac and iOS. |
 | Where does type become a picture? | [Typesetter.swift](../Apps/Shared/Art/Typesetter.swift) lays out runs. [KineticType.swift](../Apps/Shared/Art/KineticType.swift) drives the Metal view. [Letterpress.metal](../Apps/Shared/Art/Letterpress.metal) controls the moving type, [Light.metal](../Apps/Shared/Art/Light.metal) the Gallery effects and [Worlds.metal](../Apps/Shared/Art/Worlds.metal) the scenes. |
+| How do lyrics reach another display? | [StageOutput.swift](../Apps/Streaming/StageOutput.swift) shares the selected score, art and calibration with the Mac windows and iOS external scene. [PhonePicture.swift](../Apps/Streaming/PhonePicture.swift) builds a local video stream for system PiP. |
+| What controls the TV frame rate? | [StageBudget.swift](../Packages/AksaraKit/Sources/AksaraKit/StageBudget.swift) uses completed GPU times to adjust scenery resolution. The last Metal pass samples the lettering at full resolution. |
 | What keeps the TV awake? | [PlaybackDisplay.swift](../Apps/Streaming/PlaybackDisplay.swift) owns the foreground idle request. [RemoteTests.swift](../Tests/TV/RemoteTests.swift) exercises focus, handoffs and fullscreen. |
 | Where is the phone widget? | [Apps/Drive](../Apps/Drive) has the widget, shortcuts, preferences and shared display state. |
 
@@ -43,6 +45,33 @@ The older Mac player, phone screens and local relay remain for reference and his
 - **Scene descriptions.** If reference captions change, regenerate the bundled index with `bash Tools/verse-proof.sh --build-index` and verify it again without the flag. Watch for changes in the other pairs. The model already ships in the repo.
 - **Typography.** Include a quick line, a long sentence, Chinese text, a backing voice, an instrumental and a returning hook. Examine entrances and exits too. Fixed frames cannot show a dropped transition.
 - **Playback.** Test a double skip, delayed response, paused player, idle player and a speaker change. Check that the previous song never reappears and that the label remains hidden in fullscreen.
+
+## Check the displays
+
+For the record transition, launch a Debug simulator with `--proof --intro --swap --immersive -roomMode World -readAlong NO`. Watch the switch in both directions. The old words should disappear when a skip starts. The scene should open in time for the first line. Try Reduce Motion too.
+
+On the iPhone simulator, add `--video-print` to put the real PiP video frames above the stage. On a device, start PiP from the playback options, switch apps, skip in Spotify and return. Test AirPlay separately with a receiver. A mirrored screen and a dedicated external scene are different paths.
+
+For color checks, `Tools/verse-proof.sh` samples a mint reference and checks that model refinement preserves the palette. `Tools/world-proof.sh` draws each scene through both Metal paths and compares the mean red, green and blue channels before encoding. It writes the contact sheet to `Docs/Proof/Worlds27.jpg`. These checks cannot measure TV panel settings, HDR tone mapping or wireless latency.
+
+For performance, use a signed Release build on the target TV. Measure the intervals between drawable presentation times, including the 95th percentile. A 30 fps average can conceal alternating 16.7 ms and 50 ms frames. The simulator uses ordinary presentation because it lacks Metal’s minimum-duration presentation call.
+
+### Build 27 measurements
+
+An instrumented Release build ran the Stage view with original timed cues on a fourth-generation Apple TV 4K at 3840 × 2160. Each comparison ran for six seconds. The timing source was the Metal drawable’s reported presentation time. Counts exclude the gap between test scenes. These short tests isolate the renderer from network activity, browsing and playback transitions.
+
+| World | Build 26 fps | Build 27 fps | 95th percentile frame interval, before → after |
+| --- | ---: | ---: | ---: |
+| Velvet Theatre | 24.05 | 30.06 | 50.0 → 33.4 ms |
+| The Observatory | 15.50 | 29.97 | 66.7 → 33.4 ms |
+| The Jetty | 9.82 | 29.97 | 116.8 → 33.4 ms |
+| Balloon Valley | 13.08 | 29.97 | 83.4 → 33.4 ms |
+| Last Tram | 30.32 | 29.97 | 33.4 → 33.4 ms |
+| Cherry Blossom | 23.68 | 29.97 | 50.0 → 33.4 ms |
+| Kelp Forest | 23.26 | 29.97 | 50.0 → 33.4 ms |
+| Palm Cove | 20.72 | 29.97 | 50.0 → 33.4 ms |
+
+A second sweep spent 2.6 seconds in each of the 60 Worlds. The median scene rate was 29.97 fps. One of 4,496 measured intervals exceeded 45 ms. In the two Gallery comparisons, intervals above 45 ms fell from 84 of 356 to 29 of 353. Gallery’s 95th percentile stayed at 50 ms. That is the next place to look for uneven motion.
 
 ## Reproduce the checks
 

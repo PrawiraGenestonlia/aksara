@@ -498,3 +498,131 @@ struct CueRecord: View {
       .onAppear { withAnimation(still ? nil : .easeOut(duration: 0.57)) { raised = true } }
   }
 }
+
+/// A picture disc cut from the incoming World. Only the lacquer is drawn
+/// here. The moving landscape through its centre is the live stage below.
+struct WorldPressing: View {
+  let track: PlayingTrack
+  let colors: StageColors
+  let position: Micros
+  let visibility: Double
+  let exchange: RecordMotion
+  let outgoing: String?
+  let waiting, controls: Bool
+
+  var body: some View {
+    GeometryReader { box in
+      let w = box.size.width
+      let h = box.size.height
+      let wide = w > h * 1.14
+      let d = min(w * (wide ? 0.43 : 0.75), h * (wide ? controls ? 0.51 : 0.67 : 0.345))
+      let x = w * (wide ? 0.30 : 0.5)
+      let y = h * (wide ? controls ? 0.46 : 0.5 : controls ? 0.39 : 0.405)
+      let a = min(exchange.arrival, exchange.placement)
+      let slide = (1 - a) * exchange.direction
+      let entry = waiting ? 0 : max(0, min(1, (a - 0.50) * 2))
+      let reveal = 1 - visibility
+      let spindle = CGPoint(
+        x: x + (w / 2 - x) * reveal + slide * d * 0.91,
+        y: y + (h / 2 - y) * reveal - d * 0.105 * sin(.pi * a))
+      let turn = Double(position) / 1e6 * 0.52 + slide
+      let radius = d * 0.5 + hypot(w, h) * 0.74 * reveal * reveal
+      let fade = min(1, visibility * 2.5)
+      ZStack {
+        Canvas { c, size in
+          let area = Path(CGRect(origin: .zero, size: size))
+          func circle(_ r: CGFloat) -> Path {
+            Path(ellipseIn: CGRect(x: spindle.x - r, y: spindle.y - r, width: 2 * r, height: 2 * r))
+          }
+          var room = area
+          room.addPath(circle(radius))
+          // One window into the actual scene, with reflected light outside the rim.
+          c.fill(room, with: .color(.black.opacity(0.91 * fade)), style: .init(eoFill: true))
+          c.fill(
+            room,
+            with: .radialGradient(
+              Gradient(colors: [
+                colors.flame.opacity(0.52 * fade), colors.core.opacity(0.13 * fade), .clear,
+              ]),
+              center: spindle, startRadius: radius * 0.85, endRadius: radius * 1.75),
+            style: .init(eoFill: true))
+          c.opacity = fade
+          let edge = radius * (0.73 + 0.26 * reveal)
+          var grooves = circle(radius)
+          grooves.addPath(circle(edge))
+          let tint = colors.ice
+          let lacquer = Gradient(colors: [
+            .black, Color(white: 0.09), tint.opacity(0.58), .black, .black, Color(white: 0.27),
+            .black, .black, tint.opacity(0.43), Color(white: 0.16), .black, .black,
+          ])
+          c.fill(grooves, with: .color(.black.opacity(0.71)), style: .init(eoFill: true))
+          c.fill(
+            grooves,
+            with: .conicGradient(
+              lacquer, center: spindle,
+              angle: .radians(-0.86 + sin(turn) * 0.13)), style: .init(eoFill: true))
+          if entry < 1 {
+            // The title is still unknown. Let the stylus catch the room light.
+            var cover = c
+            cover.opacity = fade * (1 - entry)
+            cover.fill(circle(edge), with: .color(.black))
+            cover.fill(
+              circle(edge),
+              with: .conicGradient(
+                Gradient(colors: [
+                  paper, tint.opacity(0.34), paper, colors.core.opacity(0.48), paper,
+                ]),
+                center: spindle, angle: .radians(turn + 0.22)))
+            cover.fill(circle(edge * 0.37), with: .color(colors.flame.opacity(0.7)))
+          }
+          let unit = max(0.48, d / 526)
+          for i in 1...30 {
+            let r = edge + (radius - edge) * Double(i) / 31
+            c.stroke(
+              circle(r), with: .color(i % 5 == 0 ? tint.opacity(0.33) : .white.opacity(0.14)),
+              lineWidth: unit * 0.74)
+          }
+          let rim = Gradient(colors: [tint, .black, ivory, colors.flame, .black, tint])
+          for r in [radius, edge, radius * 0.986] {
+            c.stroke(
+              circle(r), with: .conicGradient(rim, center: spindle, angle: .radians(turn)),
+              lineWidth: (r == edge ? 2.4 : 1.35) * unit)
+          }
+          // A travelling glint and a short runout mark make the spin legible
+          // while the camera inside the record stays level.
+          var arc = Path()
+          arc.addArc(
+            center: spindle, radius: radius * 0.966, startAngle: .radians(turn),
+            endAngle: .radians(turn + 0.18), clockwise: false)
+          c.stroke(arc, with: .color(ivory), lineWidth: 2.8 * unit)
+          let pin = d * 0.014 * visibility
+          c.fill(circle(pin), with: .color(.black))
+          c.stroke(circle(pin), with: .conicGradient(rim, center: spindle), lineWidth: unit * 2)
+        }
+        if let outgoing, exchange.exit < 1 {
+          Pressing(title: outgoing, side: d, rotation: exchange.outgoingAngle - 78 * exchange.exit)
+            .rotation3DEffect(.degrees(36 * exchange.exit), axis: (x: 0.2, y: 1, z: 0))
+            .position(
+              x: x - exchange.direction * exchange.exit * (w * 0.55 + d),
+              y: y - d * 0.12 * sin(.pi * exchange.exit)
+            )
+            .opacity(1 - exchange.exit)
+        }
+        VStack(alignment: wide ? .leading : .center, spacing: d * 0.035) {
+          Text(verbatim: track.song.title)
+            .font(.system(size: min(w * 0.109, d * 0.165), weight: .medium, design: .serif))
+            .tracking(-0.8).lineLimit(wide ? 3 : 2).minimumScaleFactor(0.42)
+          Text(verbatim: track.artists).font(displayFace(max(15, d * 0.062), 540))
+            .opacity(0.78).lineLimit(2).minimumScaleFactor(0.68)
+        }
+        .multilineTextAlignment(wide ? .leading : .center)
+        .frame(width: w * (wide ? 0.37 : 0.86), alignment: wide ? .leading : .center)
+        .foregroundStyle(ivory).shadow(color: .black.opacity(0.68), radius: 9, y: 2)
+        .position(x: w * (wide ? 0.744 : 0.5), y: wide ? y : y + d * 0.76)
+        .offset(y: d * (0.06 * (1 - entry) - 0.13 * reveal))
+        .opacity(entry * max(0, 1 - reveal * 3.25)).accessibilityHidden(waiting)
+      }
+    }.clipped().allowsHitTesting(false).accessibilityElement(children: .combine)
+      .accessibilityIdentifier("turntable").accessibilityHidden(waiting)
+  }
+}

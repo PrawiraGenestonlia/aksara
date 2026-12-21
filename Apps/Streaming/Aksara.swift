@@ -110,28 +110,46 @@ struct StreamHome: View {
     if automaticStage { immersive = true }
   }
 
+  private var projecting: Bool {
+    #if os(tvOS)
+      false
+    #else
+      StageOutput.shared.presenting
+    #endif
+  }
+
+  private func performance(_ track: PlayingTrack) -> some View {
+    var view = NowPlaying(
+      spotify: spotify, track: track, settings: { settings = true },
+      library: {
+        find = 0
+        immersive = false
+        browsing = true
+      }, hidden: $immersive, options: $options, continuity: continuity)
+    #if !os(tvOS)
+      view.projectionOnly = browsing || cueing != nil || phase == .background
+    #endif
+    return view.id(track.song).transition(.identity)
+  }
+
   private var player: some View {
     ZStack {
       paper.ignoresSafeArea()
       if !spotify.connected {
         Welcome(spotify: spotify)
-      } else if let track = spotify.sequence.snapshot, !browsing, cueing == nil {
-        NowPlaying(
-          spotify: spotify, track: track, settings: { settings = true },
-          library: {
-            find = 0
-            immersive = false
-            browsing = true
-          }, hidden: $immersive, options: $options, continuity: continuity
-        )
-        .id(track.song)
-        .transition(.identity)
+      } else if let track = spotify.sequence.snapshot, (!browsing && cueing == nil) || projecting {
+        performance(track)
       } else if !browsing && immersive && cueing == nil {
         waitingRoom
       } else if !browsing && spotify.checking && cueing == nil {
         Pressing(title: "", side: television ? 350 : 170).opacity(0.48)
           .accessibilityElement(children: .ignore).accessibilityLabel("Checking Spotify")
-      } else if browsing || cueing == nil {
+      }
+      if spotify.connected
+        && (browsing
+          || (spotify.sequence.snapshot == nil && cueing == nil
+            && !immersive && !spotify.checking))
+      {
         CollectionView(
           spotify: spotify, settings: { settings = true },
           now: {
@@ -271,6 +289,9 @@ struct StreamHome: View {
 
   var body: some View {
     navigationLayer
+      #if !os(tvOS)
+        .modifier(OutputLifecycle(spotify: spotify))
+      #endif
       .task { await LetterView.prepare() }
       .modifier(
         PerformanceDisplay(
@@ -329,7 +350,15 @@ struct StreamHome: View {
         #if os(macOS)
           spotify.visible("player", current != .background)
         #else
-          if current != .inactive { spotify.setActive(current == .active) }
+          if current != .inactive {
+            #if os(iOS)
+              if current == .active || !StageOutput.shared.floating {
+                spotify.setActive(current == .active)
+              }
+            #else
+              spotify.setActive(current == .active)
+            #endif
+          }
         #endif
       }
   }

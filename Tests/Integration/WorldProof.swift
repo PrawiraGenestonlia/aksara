@@ -11,6 +11,8 @@ import SwiftUI
     let queue = device.makeCommandQueue()!
     let lib = try device.makeLibrary(URL: URL(fileURLWithPath: CommandLine.arguments[1]))
     let sky = try pipeline("plane", "environment")
+    let scene = try pipeline("plane", "scenery")
+    let finish = try pipeline("plane", "finishStage")
     let type = try pipeline("letter", "letter")
     let score = try Importer.read("[00:00]Follow the light", duration: 6_000_000)
     let plan = Choreography(
@@ -23,6 +25,16 @@ import SwiftUI
     desc.storageMode = .shared
     let canvas = device.makeTexture(descriptor: desc)!
     let text = device.makeTexture(descriptor: desc)!
+    let comparison = device.makeTexture(descriptor: desc)!
+    let reduced = MTLTextureDescriptor.texture2DDescriptor(
+      pixelFormat: .bgra8Unorm, width: w / 2, height: h / 2, mipmapped: false)
+    reduced.usage = [.shaderRead, .renderTarget]
+    reduced.storageMode = .private
+    let room = device.makeTexture(descriptor: reduced)!
+    let dye = device.makeTexture(descriptor: reduced)!
+    reduced.pixelFormat = .rg16Unorm
+    let mapping = device.makeTexture(descriptor: reduced)!
+    var peakDrift = 0.0
     let edge = V(Float(w) / Float(h), 1, Float(h), 0.78)
     func pipeline(_ v: String, _ f: String) throws -> MTLRenderPipelineState {
       let descriptor = MTLRenderPipelineDescriptor()
@@ -30,7 +42,11 @@ import SwiftUI
       descriptor.fragmentFunction = lib.makeFunction(name: f + "Fragment")
       let color = descriptor.colorAttachments[0]!
       color.pixelFormat = .bgra8Unorm
-      color.isBlendingEnabled = true
+      color.isBlendingEnabled = f == "letter"
+      if f == "scenery" {
+        descriptor.colorAttachments[1].pixelFormat = .bgra8Unorm
+        descriptor.colorAttachments[2].pixelFormat = .rg16Unorm
+      }
       color.sourceRGBBlendFactor = .one
       color.destinationRGBBlendFactor = .oneMinusSourceAlpha
       color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
@@ -84,22 +100,65 @@ import SwiftUI
         encoder.setFragmentBytes(world, length: world.count * 16, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
+        // Draw the very same moment through the TV pipeline with a half-size set.
+        // A channel swap or a colour space conversion should fail on the source
+        // pixels, before a display profile or JPEG encoding can mask the error.
+        let layers = MTLRenderPassDescriptor()
+        for (i, texture) in [room, dye, mapping].enumerated() {
+          layers.colorAttachments[i].texture = texture
+          layers.colorAttachments[i].loadAction = .dontCare
+          layers.colorAttachments[i].storeAction = .store
+        }
+        var scaled = world
+        scaled[0].z *= 0.5
+        let light = cmd.makeRenderCommandEncoder(descriptor: layers)!
+        light.setRenderPipelineState(scene)
+        light.setFragmentTexture(text, index: 0)
+        light.setFragmentTexture(text, index: 1)
+        light.setFragmentBytes(scaled, length: scaled.count * 16, index: 0)
+        light.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        light.endEncoding()
+        let final = target(comparison, cmd)
+        final.setRenderPipelineState(finish)
+        for (i, texture) in [text, room, dye, mapping].enumerated() {
+          final.setFragmentTexture(texture, index: i)
+        }
+        final.setFragmentBytes(scaled, length: scaled.count * 16, index: 0)
+        final.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        final.endEncoding()
         cmd.commit()
         cmd.waitUntilCompleted()
         precondition(cmd.status == .completed)
         timings.append((cmd.gpuEndTime - cmd.gpuStartTime) * 1000)
         let ctx = CGContext(
           data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-          space: CGColorSpaceCreateDeviceRGB(),
+          space: CGColorSpace(name: CGColorSpace.sRGB)!,
           bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue
             | CGImageAlphaInfo.premultipliedFirst.rawValue)!
         canvas.getBytes(
           ctx.data!, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        let original = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        var sampled = [UInt8](repeating: 0, count: w * h * 4)
+        comparison.getBytes(
+          &sampled, bytesPerRow: w * 4,
+          from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        var sums = SIMD4<Int>(repeating: 0)
+        for i in stride(from: 0, to: sampled.count, by: 4) {
+          for channel in 0..<3 {
+            sums[channel] += Int(original[i + channel]) - Int(sampled[i + channel])
+          }
+        }
+        let drift = Double(max(abs(sums.min()), abs(sums.max()))) / Double(w * h)
+        peakDrift = max(peakDrift, drift)
+        precondition(drift < 6, "Mean channel drift in \(place) is \(drift) out of 255")
         let image = NSBitmapImageRep(cgImage: ctx.makeImage()!)
         try image.representation(using: .jpeg, properties: [.compressionFactor: 0.93])!.write(
           to: URL(fileURLWithPath: String(format: ".artifacts/worlds/%02d.jpg", place.rawValue)))
       }
     }
-    print("Metal draws", timings.count, "median ms", timings.sorted()[30], "max ms", timings.max()!)
+    print("Maximum mean channel drift across Worlds", peakDrift, "out of 255")
+    print(
+      "Paired Metal draws", timings.count, "median ms", timings.sorted()[30], "max ms",
+      timings.max()!)
   }
 }

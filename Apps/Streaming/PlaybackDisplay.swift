@@ -56,7 +56,7 @@ struct PerformanceDisplay: ViewModifier {
       // Spotify pauses nor temporary absence of a track should end it.
       phase == .active && immersive
     #else
-      phase == .active && playing && immersive
+      phase == .active && playing && (immersive || StageOutput.shared.external)
     #endif
   }
   func body(content: Content) -> some View {

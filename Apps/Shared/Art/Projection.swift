@@ -148,6 +148,7 @@ struct SingAlong: View {
   let still: Bool
   let large: Bool
   let active: [Int]
+  var compact = false
   var body: some View {
     GeometryReader { box in
       let size = min(box.size.width, box.size.height)
@@ -163,8 +164,10 @@ struct SingAlong: View {
             .shadow(color: .black.opacity(0.78), radius: 8, y: 3)
         }
         if let next, score.cues.indices.contains(next), score.cues[next].start - time < 8_000_000 {
-          Text(verbatim: score.cues[next].text).font(.system(size: size * 0.053, weight: .medium))
-            .lineLimit(2).minimumScaleFactor(0.5).foregroundStyle(.white.opacity(0.74))
+          Text(verbatim: score.cues[next].text).font(
+            .system(size: size * (compact ? 0.085 : 0.053), weight: .medium)
+          )
+          .lineLimit(2).minimumScaleFactor(0.5).foregroundStyle(.white.opacity(0.74))
         }
       }.multilineTextAlignment(.center).frame(
         width: box.size.width * 0.84, height: box.size.height * 0.55

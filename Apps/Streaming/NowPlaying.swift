@@ -170,6 +170,22 @@ struct NowPlaying: View {
     #endif
     return style
   }
+  #if !os(tvOS)
+    var projectionOnly = false
+    private var outputFeed: StageFeed? {
+      guard spotify.lyricsEnabled else { return nil }
+      var feed = StageFeed(
+        song: track.song, score: score, style: performance(at: position ?? 0), mode: mode,
+        shift: Micros(delay * 1000), arrived: arrived, revealed: revealAt, still: !motion,
+        larger: larger, reading: reading)
+      #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+        if spotify.proof { feed.rehearsal = studyStart ?? previewStart }
+      #endif
+      return feed
+    }
+  #else
+    private var projectionOnly: Bool { false }
+  #endif
   private var song: Recording? { spotify.lyricsEnabled ? track.song : nil }
   private var playCommand: PlaybackCommand { track.playing ? .pause : .play }
   private var motion: Bool { !reduce && !still }
@@ -211,22 +227,30 @@ struct NowPlaying: View {
       let singing = lyrics.map { !$0.indices(at: t).isEmpty } ?? false
       let landed = min(requested, singing ? min(handoff, loading * 0.32) : handoff)
       let show = waiting ? 1 : smallText ? 0 : max(quiet, landed)
+      let portal = mode == .world && motion && spotify.lyricsEnabled && !reading
+      let style = performance(at: t)
       ZStack {
-        if !waiting {
+        if !waiting || portal {
           Stage(
-            score: following || now == nil
-              ? nil : lyrics ?? (spotify.lyricsEnabled ? Score.instrumental : nil), time: t,
+            score: portal && waiting
+              ? Score.instrumental
+              : following || now == nil
+                ? nil : lyrics ?? (spotify.lyricsEnabled ? Score.instrumental : nil), time: t,
             still: still,
-            larger: larger, design: performance(at: t), controls: !hidden,
+            larger: larger, design: style, controls: !hidden,
             settled: !track.playing || scrub != nil
           )
-          .opacity(1 - show)
+          .opacity(portal ? 1 : 1 - show)
           .accessibilityHidden(following || show >= 1)
           if following || plain || !spotify.lyricsEnabled {
             paper.opacity(0.58).allowsHitTesting(false)
           }
         }
-        if show > 0 {
+        if show > 0 && portal {
+          WorldPressing(
+            track: track, colors: StageColors(style: style), position: now ?? 0, visibility: show,
+            exchange: exchange, outgoing: swap?.outgoing, waiting: waiting, controls: !hidden)
+        } else if show > 0 {
           RecordWall().opacity(show * (mode == .midnight ? 0.28 : 0.84))
           Instrumental(
             track: track, position: now ?? 0, visibility: show, still: !motion,
@@ -259,8 +283,8 @@ struct NowPlaying: View {
       let wide = box.size.width > 620
       let compact = box.size.height < 460
       ZStack {
-        performanceLayer
-        if !hidden {
+        if !projectionOnly { performanceLayer }
+        if !hidden && !projectionOnly {
           VStack(spacing: compact ? 3 : 10) {
             header(wide: wide)
               .opacity(changing ? 0 : 1).accessibilityHidden(changing).allowsHitTesting(!changing)
@@ -278,6 +302,13 @@ struct NowPlaying: View {
         }
       }
     }.background(paper.ignoresSafeArea())
+      #if !os(tvOS)
+        .onChange(of: outputFeed, initial: true) { _, feed in
+          StageOutput.shared.feed = feed
+        }
+        .allowsHitTesting(!projectionOnly)
+        .accessibilityHidden(projectionOnly)
+      #endif
       #if os(iOS)
         .statusBarHidden(hidden).persistentSystemOverlays(hidden ? .hidden : .automatic)
       #endif
@@ -383,7 +414,8 @@ struct NowPlaying: View {
           let revealed = uptime() - arrived >= 4_300_000 || revealAt != nil
           let refining = reading != nil && design?.analysis?.identity == reading?.identity
           if let locked = design, revealed || refining {
-            style.preserveSet(locked, lighting: revealed)
+            let modelUpdate = refining && locked.analysis?.source != reading?.source
+            style.preserveSet(locked, lighting: revealed || modelUpdate)
             if current != nil { ArtHistory.shared.remember(style) }
           } else if let current {
             ArtHistory.shared.select(&style, reading: current.reading)
@@ -391,7 +423,7 @@ struct NowPlaying: View {
             style.select(nil, avoiding: [])
           }
           // Once a local reading has placed the scene, a slower model may
-          // refine hue and motion, never replace the set halfway through a verse.
+          // refine mood and motion without repainting the set.
           design = style
         }
         guard automatic, let current else {
@@ -674,6 +706,12 @@ struct NowPlaying: View {
   }
   private func controls(wide: Bool, roomy: Bool) -> some View {
     VStack(spacing: television ? 12 : 2) {
+      #if !os(tvOS)
+        if !lyricTools && spotify.lyricsEnabled {
+          DisplayControls(spotify: spotify, options: $options, hidden: $hidden)
+          Divider().overlay(ivory.opacity(0.18))
+        }
+      #endif
       if lyricTools && score != nil {
         HStack(spacing: television ? 30 : wide ? 16 : 0) {
           Button {

@@ -1,5 +1,6 @@
 import AksaraKit
 import Foundation
+import ImageIO
 import Metal
 
 #if canImport(FoundationModels)
@@ -8,6 +9,19 @@ import Metal
 
 @main struct VerseProof {
   @MainActor static func main() async throws {
+    // Sample a known mint card through ImageIO to catch byte order and
+    // component mixups independently of the model and the Metal display.
+    let card = CGContext(
+      data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    card.setFillColor(red: 0.66, green: 1, blue: 0.83, alpha: 1)
+    card.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+    let data = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, card.makeImage()!, nil)
+    precondition(CGImageDestinationFinalize(destination))
+    precondition(CoverDirection.sample(data as Data).0 == [150])
     let device = MTLCreateSystemDefaultDevice()!
     let path = URL(fileURLWithPath: "Apps/Language")
     let index = LocalDirection(directory: path)
@@ -65,7 +79,9 @@ import Metal
       if i == 0 {
         if let f = await director.refine(score, base: result) {
           print("On-device generation verified", f.source, f.theme, f.hues, f.energy)
-          precondition(f.hues.count == 3 && f.hues.allSatisfy { (0...359).contains($0) })
+          precondition(
+            f.hues == result.hues && f.hues.count == 3
+              && f.hues.allSatisfy { (0...359).contains($0) })
         } else {
           print("No system response, using local encoder")
         }
@@ -107,6 +123,7 @@ import Metal
         for refinement in [[Int](), [21], [12, 201, 46]] {
           var shown = StageDesign(pair: pair)
           shown.hues = source
+          shown.contrast = 0.81
           let before = StageColors(style: shown)
           var reading = runs[0]
           reading.hues = refinement
@@ -116,7 +133,8 @@ import Metal
           incoming.preserveSet(shown, lighting: true)
           let after = StageColors(style: incoming)
           precondition(
-            before.ground == after.ground && before.flame == after.flame
+            incoming.contrast == shown.contrast && before.ground == after.ground
+              && before.flame == after.flame
               && before.core == after.core && before.ice == after.ice && before.glint == after.glint
           )
           precondition(

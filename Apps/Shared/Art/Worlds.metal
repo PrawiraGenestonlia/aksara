@@ -3009,8 +3009,12 @@ static float3 mountainPass(float2 uv,float2 sky,float2 q,float t,float seed,int 
     return c;
 }
 
-fragment half4 environmentFragment(Room::Frame v [[stage_in]],constant Room::Scene& s [[buffer(0)]],
-                    texture2d<half> writing [[texture(0)]],texture2d<half> haze [[texture(1)]]){
+// The lit scene, local ink colour and projected UVs are smooth at the scale
+// of a stroke. Only the final glyph sample needs the full panel resolution.
+struct LitStage { float3 room; float3 ink; float2 page; };
+
+static LitStage illuminate(Room::Frame v, constant Room::Scene& s,
+                          texture2d<half> writing, texture2d<half> haze){
     using namespace Room;
     int id=int(s.clock.y),family=id/6;
     float seed=s.clock.z+float(id)*3.7;
@@ -3242,7 +3246,6 @@ fragment half4 environmentFragment(Room::Frame v [[stage_in]],constant Room::Sce
     }
     if(id==37) q.y+=.014*q.x*q.x;
     float2 tex=q+.5;
-    float4 label=float4(writing.sample(sampleInk,tex));
     float blur=s.cue.y*float(haze.sample(sampleInk,tex).r);
     float2 relief=float2(.0021*sin(t*.31+seed)+.003*m.yaw,.0041)+q*.001;
     float cast=float(writing.sample(sampleInk,tex-relief).a);
@@ -3396,7 +3399,10 @@ fragment half4 environmentFragment(Room::Frame v [[stage_in]],constant Room::Sce
 
     c=printLight(c);
     c*=1.-.51*dot(uv-.5,uv-.5);
-    c+=.016*(rand2(floor(v.position.xy))-.5);
+    return {c,pigment,tex};
+}
+static half4 exposeStage(float3 c, float3 pigment, float4 label, float2 pixel, int id) {
+    c+=.016*(Room::rand2(floor(pixel))-.5);
     // Keep emission independent of the vignette and of any near-plane
     // furniture. This is the last blend, so no post or slat cuts a stroke.
     float3 ink=label.rgb*pigment*1.053;
@@ -3414,4 +3420,34 @@ fragment half4 environmentFragment(Room::Frame v [[stage_in]],constant Room::Sce
     }
     c=c*(1.-label.a)+ink;
     return half4(half3(saturate(c)),1.h);
+}
+
+fragment half4 environmentFragment(Room::Frame v [[stage_in]],constant Room::Scene& s [[buffer(0)]],
+                    texture2d<half> writing [[texture(0)]],texture2d<half> haze [[texture(1)]]){
+    LitStage a=illuminate(v,s,writing,haze);
+    return exposeStage(a.room,a.ink,float4(writing.sample(Room::sampleInk,a.page)),v.position.xy,int(s.clock.y));
+}
+
+// tvOS. The two 8-bit targets carry colour, never glyph coverage. Store
+// coordinates in UNORM16 so a moving edge can't snap between half-float UVs.
+struct StagePlates {
+    half4 room [[color(0)]];
+    half4 ink [[color(1)]];
+    float2 page [[color(2)]];
+};
+fragment StagePlates sceneryFragment(Room::Frame v [[stage_in]],constant Room::Scene& s [[buffer(0)]],
+                    texture2d<half> writing [[texture(0)]],texture2d<half> haze [[texture(1)]]) {
+    LitStage a=illuminate(v,s,writing,haze);
+    return {half4(half3(a.room),1.h),half4(half3(a.ink*.5),1.h),a.page*.5+.25};
+}
+
+fragment half4 finishStageFragment(Room::Frame v [[stage_in]],constant Room::Scene& s [[buffer(0)]],
+                    texture2d<half> writing [[texture(0)]],texture2d<half> room [[texture(1)]],
+                    texture2d<half> ink [[texture(2)]],texture2d<float> page [[texture(3)]]) {
+    constexpr sampler linearEdge(filter::linear,address::clamp_to_edge);
+    float2 tex=page.sample(linearEdge,v.uv).rg*2.-.5;
+    float4 label=float4(writing.sample(Room::sampleInk,tex));
+    float3 c=float3(room.sample(linearEdge,v.uv).rgb);
+    float3 pigment=2.*float3(ink.sample(linearEdge,v.uv).rgb);
+    return exposeStage(c,pigment,label,v.position.xy,int(s.clock.y));
 }

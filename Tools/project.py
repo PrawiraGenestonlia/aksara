@@ -27,7 +27,7 @@ def reference(path,kind):
     if uid(path) not in objects:
         children.append(add(path,'PBXFileReference',path=path,lastKnownFileType=kind,sourceTree='<group>'))
     return uid(path)
-build_number="26"
+build_number="27"
 prefix="$(AKSARA_BUNDLE_PREFIX)"
 drive_group="$(AppIdentifierPrefix)"+prefix+".phone.drive-display"
 def drive_signing(folder,name):
@@ -80,7 +80,7 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
             dependencies.append(widget)
             phases.append(embed)
             cfg.update(ASSETCATALOG_COMPILER_APPICON_NAME='AppIcon',CODE_SIGN_ENTITLEMENTS=drive_signing('Phone',name))
-            info.update(CFBundleVersion=build_number,AksaraDriveGroup=drive_group)
+            info.update(CFBundleVersion=build_number,AksaraDriveGroup=drive_group,UIBackgroundModes=["audio"])
         if platform=='Phone':info.update(UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'])
     else:
         info.update(CFBundleIconFile='Resonance.icns',NSPrincipalClass='NSApplication',NSHighResolutionCapable=True)

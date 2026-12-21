@@ -8,7 +8,8 @@ enum CoverDirection {
   static func sample(_ source: Data) -> ([Int], Double) {
     let side = 32
     var rgba = [UInt8](repeating: 0, count: side * side * 4)
-    guard source.count < 8_388_608, let ref = CGImageSourceCreateWithData(source as CFData, nil),
+    guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB), source.count < 8_388_608,
+      let ref = CGImageSourceCreateWithData(source as CFData, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(
         ref, 0,
         [
@@ -19,8 +20,9 @@ enum CoverDirection {
     rgba.withUnsafeMutableBytes { ptr in
       let ctx = CGContext(
         data: ptr.baseAddress, width: side, height: side, bitsPerComponent: 8,
-        bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        bytesPerRow: side * 4, space: sRGB,
+        bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
+          | CGImageAlphaInfo.premultipliedLast.rawValue)
       ctx?.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
     }
     var bins = [Double](repeating: 0, count: 36)
