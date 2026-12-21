@@ -1,0 +1,193 @@
+import XCTest
+
+#if canImport(AppIntentsTesting) && targetEnvironment(simulator)
+  import AppIntentsTesting
+#endif
+
+@MainActor final class DriveTests: XCTestCase {
+  private func capture(_ title: String) {
+    let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    image.name = title
+    image.lifetime = .keepAlways
+    add(image)
+  }
+  #if targetEnvironment(simulator)
+    func testWelcomeAndRotate() throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--welcome"]
+      app.launch()
+      let preview = app.buttons["Preview the lyrics"]
+      XCTAssertTrue(preview.waitForExistence(timeout: 9), app.debugDescription)
+      capture("WelcomePhone")
+      preview.tap()
+      let ink = app.descendants(matching: .any)["kinetic-ink"].firstMatch
+      XCTAssertTrue(ink.waitForExistence(timeout: 9), app.debugDescription)
+      capture("PreviewPhone")
+      XCUIDevice.shared.orientation = .landscapeLeft
+      defer { XCUIDevice.shared.orientation = .portrait }
+      let done = app.buttons["Done"]
+      XCTAssertTrue(done.waitForExistence(timeout: 4))
+      capture("PreviewWide")
+      done.tap()
+      XCTAssertTrue(app.buttons["Connect Spotify"].waitForExistence(timeout: 5))
+      capture("WelcomeWide")
+    }
+
+    func testFindBeyondLoadedPages() throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--idle", "--preview-library", "--paged"]
+      app.launch()
+      let find = app.buttons["Find"]
+      XCTAssertTrue(find.waitForExistence(timeout: 8))
+      XCTAssertFalse(app.buttons["Load more"].exists)
+      XCTAssertFalse(app.buttons["Daybreak Finale, Still Water"].exists)
+      find.tap()
+      let field = app.textFields.firstMatch
+      XCTAssertTrue(field.waitForExistence(timeout: 4), app.debugDescription)
+      field.tap()
+      field.typeText("Daybreak")
+      let hit = app.buttons["Daybreak Finale, Still Water"]
+      XCTAssertTrue(hit.waitForExistence(timeout: 8), app.debugDescription)
+      XCTAssertFalse(app.staticTexts["No matches on these shelves."].exists)
+      capture("FoundOnPageFour")
+      hit.tap()
+      XCTAssertTrue(app.buttons["Play playlist"].waitForExistence(timeout: 5))
+      app.buttons["Find"].firstMatch.tap()
+      let track = app.textFields.firstMatch
+      track.tap()
+      track.typeText("Daybreak")
+      XCTAssertTrue(
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Finale'")).firstMatch
+          .waitForExistence(timeout: 8), app.debugDescription)
+      capture("FoundTrack")
+    }
+    func testPortraitPlayback() throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--tour", "--initial-gallery", "--controls"]
+      app.launch()
+      let tools = app.buttons["Lyrics"]
+      XCTAssertTrue(tools.waitForExistence(timeout: 8), app.debugDescription)
+      capture("Portrait")
+      tools.tap()
+      XCTAssertTrue(app.buttons["Earlier"].waitForExistence(timeout: 3))
+      XCTAssertTrue(app.buttons["Wrong lyrics?"].exists)
+      XCTAssertFalse(app.buttons["Shuffle"].exists)
+      capture("PortraitTools")
+      app.buttons["Sing along"].tap()
+      XCTAssertTrue(app.buttons["Lyrics"].wait(for: \.isSelected, toEqual: true, timeout: 3))
+      app.buttons["View · Gallery"].tap()
+      XCTAssertFalse(app.buttons["Lyrics"].isSelected)
+      app.buttons["View · Gallery"].tap()
+      XCTAssertTrue(app.buttons["View · World"].waitForExistence(timeout: 4))
+      capture("WorldPhone")
+    }
+  #endif
+
+  func testDriveSetup() throws {
+    #if targetEnvironment(simulator)
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--idle", "--preview-library"]
+      app.launch()
+      XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), app.debugDescription)
+      app.buttons["Settings"].tap()
+      let link = app.buttons["carplay-settings"]
+      XCTAssertTrue(link.waitForExistence(timeout: 5), app.debugDescription)
+      link.tap()
+      let lock = app.switches["Allow while locked"].firstMatch
+      XCTAssertTrue(lock.waitForExistence(timeout: 5), app.debugDescription)
+      XCTAssertTrue(
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'drive with Aksara'"))
+          .firstMatch.exists)
+      capture("CarSetup")
+      let item = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Favorite'")).firstMatch
+      XCTAssertTrue(item.exists, app.debugDescription)
+      item.tap()
+      let mix = try XCTUnwrap(
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Night drive'"))
+          .allElementsBoundByIndex.last)
+      XCTAssertTrue(mix.waitForExistence(timeout: 6), app.debugDescription)
+      capture("CarRecords")
+      mix.tap()
+      XCTAssertTrue(lock.waitForExistence(timeout: 5), app.debugDescription)
+      XCTAssertTrue(
+        item.label.contains("Night drive")
+          || (item.value as? String)?.contains("Night drive") == true, app.debugDescription)
+      capture("CarFavorite")
+      let output = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Car player'"))
+        .firstMatch
+      output.tap()
+      XCTAssertTrue(app.buttons["Terrace"].waitForExistence(timeout: 6), app.debugDescription)
+      capture("CarOutput")
+      app.buttons["Terrace"].tap()
+      app.buttons["Automatic"].tap()
+      app.navigationBars.buttons["BackButton"].firstMatch.tap()
+      XCTAssertTrue(lock.waitForExistence(timeout: 4))
+      item.tap()
+      app.buttons["Controls only"].tap()
+      XCTAssertTrue(lock.waitForExistence(timeout: 4))
+      XCTAssertFalse(item.label.contains("Night drive"))
+    #else
+      throw XCTSkip("Offline sample library is simulator only")
+    #endif
+  }
+  func testSystemWidget() async throws {
+    #if targetEnvironment(simulator)
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--preview-library", "--idle"]
+      app.launch()
+      XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 8))
+      XCUIDevice.shared.press(.home)
+      let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+      let icon = home.icons["Aksara"].firstMatch
+      guard icon.waitForExistence(timeout: 3), icon.isHittable else {
+        throw XCTSkip("Run on a simulator with Aksara visible on the current Home Screen.")
+      }
+      let convert = icon.value as? String != "Widget"
+      if convert {
+        icon.press(forDuration: 1.5)
+        let small = home.buttons["Small widget"]
+        XCTAssertTrue(small.waitForExistence(timeout: 3))
+        small.tap()
+      }
+      let play = home.buttons["Play or pause"].firstMatch
+      XCTAssertTrue(play.waitForExistence(timeout: 8))
+      XCTAssertTrue(home.buttons["Previous"].firstMatch.exists)
+      XCTAssertTrue(home.buttons["Next"].firstMatch.exists)
+      capture("DashboardWidget")
+      play.tap()
+      let confirmation = home.staticTexts["Demo only"].firstMatch
+      XCTAssertTrue(confirmation.waitForExistence(timeout: 6), home.debugDescription)
+      XCTAssertTrue(home.staticTexts["Controls"].firstMatch.waitForNonExistence(timeout: 3))
+      // Wait for the system's widget transition to finish before taking the proof.
+      try await Task.sleep(for: .seconds(2))
+      XCTAssertTrue(confirmation.exists)
+      capture("Action")
+      XCTAssertTrue(home.staticTexts["Controls"].firstMatch.waitForExistence(timeout: 15))
+      XCTAssertNotEqual(app.state, .runningForeground)
+      #if canImport(AppIntentsTesting)
+        if #available(iOS 27.0, *) {
+          // Run through the OS without a microphone or a real music account.
+          let definitions = IntentDefinitions(bundleIdentifier: "local.aksara.phone")
+          try await definitions.intents["StartDriveIntent"].makeIntent().run()
+          XCTAssertTrue(confirmation.waitForExistence(timeout: 6))
+          XCTAssertNotEqual(app.state, .runningForeground)
+          try await Task.sleep(for: .seconds(2))
+          capture("Shortcut")
+        }
+      #endif
+      if convert {
+        icon.press(forDuration: 1.5)
+        let restore = home.buttons["App icon"].firstMatch
+        XCTAssertTrue(restore.waitForExistence(timeout: 3))
+        restore.tap()
+      }
+    #else
+      throw XCTSkip("Keep the system widget test on the offline simulator")
+    #endif
+  }
+}

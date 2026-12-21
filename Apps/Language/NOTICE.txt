@@ -1,0 +1,7 @@
+Sentence Transformers all-MiniLM-L6-v2
+https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Apache License, Version 2.0 (see LICENSE.txt).
+Original work by the Sentence Transformers contributors, based on Microsoft's MiniLM.
+Aksara modification: MiniLM.q8 contains row-wise int8 quantized tensors for the six
+encoder layers, embeddings and normalization. The unused pooler has been removed.
+The WordPiece vocabulary is unmodified.

@@ -1,0 +1,8 @@
+[
+ {"group":"motion","id":"a","duration":40000000,"file":"01 - After Rain.lrc"},
+ {"group":"motion","id":"b","duration":24000000,"file":"02 - Paper Birds.lrc"},
+ {"group":"motion","id":"c","duration":26000000,"file":"03 - Senja.lrc"},
+ {"group":"timing","id":"start","duration":40000000,"at":625000,"file":"01 - After Rain.lrc"},
+ {"group":"timing","id":"gap","duration":40000000,"at":19200000,"file":"01 - After Rain.lrc"},
+ {"group":"timing","id":"return","duration":40000000,"at":30000000,"file":"01 - After Rain.lrc"}
+]

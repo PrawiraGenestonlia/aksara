@@ -1,0 +1,1355 @@
+// !$*UTF8*$!
+{
+archiveVersion = 1;
+objectVersion = 60;
+classes = {
+};
+objects = {
+CBC8A597A67C465497550C4A = {
+isa = "XCLocalSwiftPackageReference";
+relativePath = "Packages/AksaraKit";
+};
+15E38BD3CA45C51CFB636F61 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Brand.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+C7A4640BF361016CD51EFC00 = {
+isa = "PBXBuildFile";
+fileRef = "15E38BD3CA45C51CFB636F61";
+};
+10DF88008C500546EF29F8C8 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Stage.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+5883DE339C6657D759862E1E = {
+isa = "PBXBuildFile";
+fileRef = "10DF88008C500546EF29F8C8";
+};
+AF708E6F5BA3EC7DBC217F0F = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Direction.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+2A7A8490647020741ADF513E = {
+isa = "PBXBuildFile";
+fileRef = "AF708E6F5BA3EC7DBC217F0F";
+};
+D4D8E63E3E528F4506CB7E0F = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Backdrop.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+0508865A605061910D2FF8CC = {
+isa = "PBXBuildFile";
+fileRef = "D4D8E63E3E528F4506CB7E0F";
+};
+D9B332EFC4A9327D8E370A42 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Edition.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+68BD6D522F76ADC4323A3095 = {
+isa = "PBXBuildFile";
+fileRef = "D9B332EFC4A9327D8E370A42";
+};
+839D0E5F863A71BB57C275A0 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Horizons.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+E10CD0655DEC64ED6FC146F6 = {
+isa = "PBXBuildFile";
+fileRef = "839D0E5F863A71BB57C275A0";
+};
+AC291F4A01CB11CC27EFC82D = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/KineticType.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+67D27E4AB6F6DFB960998930 = {
+isa = "PBXBuildFile";
+fileRef = "AC291F4A01CB11CC27EFC82D";
+};
+4E5E2AA9368B899E8A1E8273 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Motion.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+7D4957737703E55EF7094970 = {
+isa = "PBXBuildFile";
+fileRef = "4E5E2AA9368B899E8A1E8273";
+};
+6256917531D5587BBE2B6246 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Organics.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+07F0CA1647F439A065708B40 = {
+isa = "PBXBuildFile";
+fileRef = "6256917531D5587BBE2B6246";
+};
+43EB6924E6DBA7498BC70AD7 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Prints.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+A81209A14583C9E93A91DF6E = {
+isa = "PBXBuildFile";
+fileRef = "43EB6924E6DBA7498BC70AD7";
+};
+089786853AA93080270F8FB1 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Projection.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+37658F3B3BD56A4FDC815723 = {
+isa = "PBXBuildFile";
+fileRef = "089786853AA93080270F8FB1";
+};
+3FC40B799697479EF4EAE5BE = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/ScenePair.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+EF68DFF73ABB08F8A6BE09F9 = {
+isa = "PBXBuildFile";
+fileRef = "3FC40B799697479EF4EAE5BE";
+};
+5690F975AADA4294A24FC43A = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Typesetter.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+6A34459A59D30A8BADE24E3E = {
+isa = "PBXBuildFile";
+fileRef = "5690F975AADA4294A24FC43A";
+};
+C66DBA70B4535BA241D152A4 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Weather.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+88107B1F3A97179F17E950A1 = {
+isa = "PBXBuildFile";
+fileRef = "C66DBA70B4535BA241D152A4";
+};
+03168DFE902B47D49C65DFF9 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/Aksara.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+D8D876A4AEF1ABF6336CC080 = {
+isa = "PBXBuildFile";
+fileRef = "03168DFE902B47D49C65DFF9";
+};
+9612637ED751ECCD871CE82E = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/Atmosphere.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+2E286FAE8E83124ED8C10097 = {
+isa = "PBXBuildFile";
+fileRef = "9612637ED751ECCD871CE82E";
+};
+9C97719C8188DEF92552F418 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/CollectionView.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+51901DF76947F5A73A1A069C = {
+isa = "PBXBuildFile";
+fileRef = "9C97719C8188DEF92552F418";
+};
+5B10BB27B10D1611C30896AB = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/CompactPlayer.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+86118841AD317FA0DC9AC34A = {
+isa = "PBXBuildFile";
+fileRef = "5B10BB27B10D1611C30896AB";
+};
+9C15AE484EFAF6CC9B27A839 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/CoverDirection.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+92CC902233BB7904ABCBDF8E = {
+isa = "PBXBuildFile";
+fileRef = "9C15AE484EFAF6CC9B27A839";
+};
+FEE892688969BFDFF716051F = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/LocalDirection.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+723F3A77B93FA855E8566F76 = {
+isa = "PBXBuildFile";
+fileRef = "FEE892688969BFDFF716051F";
+};
+FF8137D9A5994E8038D40A3A = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/LyricScroll.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+1F16DD7FC0CF2158A7A415BF = {
+isa = "PBXBuildFile";
+fileRef = "FF8137D9A5994E8038D40A3A";
+};
+60C89A6F09E6E1C1F6048C99 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/MiniLM.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+5D2688CD6BCE17EE5AEBBCF0 = {
+isa = "PBXBuildFile";
+fileRef = "60C89A6F09E6E1C1F6048C99";
+};
+16AECD48E6C126390D740B54 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/NowPlaying.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+30932A28F84F3B444EC0C1DF = {
+isa = "PBXBuildFile";
+fileRef = "16AECD48E6C126390D740B54";
+};
+4563E09F8C04CA314828AF8B = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/OutputPicker.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+EC6EEEBEE26FD9DB7B8A533E = {
+isa = "PBXBuildFile";
+fileRef = "4563E09F8C04CA314828AF8B";
+};
+95C5E5A0C428F2449906A7DA = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/PlaybackDisplay.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+6D694D2E2E8942F35DC02FA0 = {
+isa = "PBXBuildFile";
+fileRef = "95C5E5A0C428F2449906A7DA";
+};
+4EC467B9A3E4BE1E7F6FE97C = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/PlayerMode.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+614759FBCEB897EE49FFE333 = {
+isa = "PBXBuildFile";
+fileRef = "4EC467B9A3E4BE1E7F6FE97C";
+};
+F9B88882F45614706E310F4F = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/RecordPlayer.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+E3412E564B44A921E2A8A497 = {
+isa = "PBXBuildFile";
+fileRef = "F9B88882F45614706E310F4F";
+};
+F4F586B8573A5A853CE4CB41 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/Remote.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+D475DCFE78A6C4D8FBF21D8B = {
+isa = "PBXBuildFile";
+fileRef = "F4F586B8573A5A853CE4CB41";
+};
+FDFA75BD7598DC7B8D500CF6 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/SpotifySession.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+0A46B2DA1A7C4F99511BF25D = {
+isa = "PBXBuildFile";
+fileRef = "FDFA75BD7598DC7B8D500CF6";
+};
+C942BF81B744F19C1B134211 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/TimingDesk.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+F9EF5348E01F67418C1D84E1 = {
+isa = "PBXBuildFile";
+fileRef = "C942BF81B744F19C1B134211";
+};
+C9D7D3E43B1B610145D18C90 = {
+isa = "PBXFileReference";
+path = "Apps/Streaming/WebLoginCallback.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+F2E160D14916A2F7D5BA6B99 = {
+isa = "PBXBuildFile";
+fileRef = "C9D7D3E43B1B610145D18C90";
+};
+410B4B1D91EC3868B34E11E7 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Light.metal";
+lastKnownFileType = "sourcecode.metal";
+sourceTree = "<group>";
+};
+B10FFC1FD29A181D20B3074C = {
+isa = "PBXBuildFile";
+fileRef = "410B4B1D91EC3868B34E11E7";
+};
+C6F5EFBDB42BFB68F3917628 = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Letterpress.metal";
+lastKnownFileType = "sourcecode.metal";
+sourceTree = "<group>";
+};
+F40B6A4CDA8005528A06E5E4 = {
+isa = "PBXBuildFile";
+fileRef = "C6F5EFBDB42BFB68F3917628";
+};
+96105381DB0C6B62A2F9F95B = {
+isa = "PBXFileReference";
+path = "Apps/Shared/Art/Worlds.metal";
+lastKnownFileType = "sourcecode.metal";
+sourceTree = "<group>";
+};
+890ADB40638C8F6C48B97281 = {
+isa = "PBXBuildFile";
+fileRef = "96105381DB0C6B62A2F9F95B";
+};
+85199730F2CE6709A4112740 = {
+isa = "PBXFileReference";
+path = "Apps/Type";
+lastKnownFileType = "folder";
+sourceTree = "<group>";
+};
+607190AE78B8999CB02B6E21 = {
+isa = "PBXBuildFile";
+fileRef = "85199730F2CE6709A4112740";
+};
+122188BBAE20E7D7C295E0CE = {
+isa = "PBXFileReference";
+path = "Apps/Language";
+lastKnownFileType = "folder";
+sourceTree = "<group>";
+};
+05D418974E4F8B753FA34C78 = {
+isa = "PBXBuildFile";
+fileRef = "122188BBAE20E7D7C295E0CE";
+};
+6A78BCC99130230D9CD1F504 = {
+isa = "PBXFileReference";
+path = "Apps/Art.xcassets";
+lastKnownFileType = "folder.assetcatalog";
+sourceTree = "<group>";
+};
+EC1BC1C9AA142D9D0A049008 = {
+isa = "PBXBuildFile";
+fileRef = "6A78BCC99130230D9CD1F504";
+};
+C19CDA1AC80CC0975A664C98 = {
+isa = "PBXFileReference";
+path = "Apps/Mac/Resonance.icns";
+lastKnownFileType = "image.icns";
+sourceTree = "<group>";
+};
+2DD45E5D9EDF80CE7917FF89 = {
+isa = "PBXBuildFile";
+fileRef = "C19CDA1AC80CC0975A664C98";
+};
+796BCEABFF092123A8944509 = {
+isa = "XCSwiftPackageProductDependency";
+productName = "AksaraKit";
+package = "CBC8A597A67C465497550C4A";
+};
+34E644A27D51CEEFCFB5B9CB = {
+isa = "PBXBuildFile";
+productRef = "796BCEABFF092123A8944509";
+};
+679EAF495DB6A8E2EA594A4B = {
+isa = "PBXSourcesBuildPhase";
+files = ("C7A4640BF361016CD51EFC00","5883DE339C6657D759862E1E","2A7A8490647020741ADF513E","0508865A605061910D2FF8CC","68BD6D522F76ADC4323A3095","E10CD0655DEC64ED6FC146F6","67D27E4AB6F6DFB960998930","7D4957737703E55EF7094970","07F0CA1647F439A065708B40","A81209A14583C9E93A91DF6E","37658F3B3BD56A4FDC815723","EF68DFF73ABB08F8A6BE09F9","6A34459A59D30A8BADE24E3E","88107B1F3A97179F17E950A1","D8D876A4AEF1ABF6336CC080","2E286FAE8E83124ED8C10097","51901DF76947F5A73A1A069C","86118841AD317FA0DC9AC34A","92CC902233BB7904ABCBDF8E","723F3A77B93FA855E8566F76","1F16DD7FC0CF2158A7A415BF","5D2688CD6BCE17EE5AEBBCF0","30932A28F84F3B444EC0C1DF","EC6EEEBEE26FD9DB7B8A533E","6D694D2E2E8942F35DC02FA0","614759FBCEB897EE49FFE333","E3412E564B44A921E2A8A497","D475DCFE78A6C4D8FBF21D8B","0A46B2DA1A7C4F99511BF25D","F9EF5348E01F67418C1D84E1","F2E160D14916A2F7D5BA6B99","B10FFC1FD29A181D20B3074C","F40B6A4CDA8005528A06E5E4","890ADB40638C8F6C48B97281",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+D05B3F50480007146765ED80 = {
+isa = "PBXResourcesBuildPhase";
+files = ("607190AE78B8999CB02B6E21","05D418974E4F8B753FA34C78","EC1BC1C9AA142D9D0A049008","2DD45E5D9EDF80CE7917FF89",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+C7BE1D55B777F0B1E38BBFBD = {
+isa = "PBXFrameworksBuildPhase";
+files = ("34E644A27D51CEEFCFB5B9CB",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+ADB696C8BB992792942E1D09 = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.application";
+path = "AksaraMac.app";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+2A483F0B5DC6D94A833971F0 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "macosx";
+PRODUCT_NAME = "AksaraMac";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).mac";
+INFOPLIST_FILE = "Apps/Mac/Info.plist";
+SWIFT_VERSION = "6.0";
+SWIFT_APPROACHABLE_CONCURRENCY = "YES";
+OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+MACOSX_DEPLOYMENT_TARGET = "15.0";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+CODE_SIGN_STYLE = "Automatic";
+ENABLE_HARDENED_RUNTIME = "YES";
+CODE_SIGN_ENTITLEMENTS = "Apps/Mac/Aksara.entitlements";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+};
+};
+C5C70892CF73998D29A76772 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "macosx";
+PRODUCT_NAME = "AksaraMac";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).mac";
+INFOPLIST_FILE = "Apps/Mac/Info.plist";
+SWIFT_VERSION = "6.0";
+SWIFT_APPROACHABLE_CONCURRENCY = "YES";
+OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+MACOSX_DEPLOYMENT_TARGET = "15.0";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+CODE_SIGN_STYLE = "Automatic";
+ENABLE_HARDENED_RUNTIME = "YES";
+CODE_SIGN_ENTITLEMENTS = "Apps/Mac/Aksara.entitlements";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+};
+};
+4CF57AD313B6B38D7A0B75EC = {
+isa = "XCConfigurationList";
+buildConfigurations = ("2A483F0B5DC6D94A833971F0","C5C70892CF73998D29A76772",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+3D27C065089A83539F335441 = {
+isa = "PBXNativeTarget";
+name = "AksaraMac";
+productName = "AksaraMac";
+productReference = "ADB696C8BB992792942E1D09";
+productType = "com.apple.product-type.application";
+buildConfigurationList = "4CF57AD313B6B38D7A0B75EC";
+buildPhases = ("679EAF495DB6A8E2EA594A4B","D05B3F50480007146765ED80","C7BE1D55B777F0B1E38BBFBD",);
+dependencies = ();
+packageProductDependencies = ("796BCEABFF092123A8944509",);
+};
+772877E46194E630C534A0E9 = {
+isa = "PBXBuildFile";
+fileRef = "15E38BD3CA45C51CFB636F61";
+};
+1029F838FA69C2AF21FF0B16 = {
+isa = "PBXBuildFile";
+fileRef = "10DF88008C500546EF29F8C8";
+};
+3D5CCA3ECD826AB5CC1B7FAF = {
+isa = "PBXBuildFile";
+fileRef = "AF708E6F5BA3EC7DBC217F0F";
+};
+01F884A1EEF488E9B4B0CC55 = {
+isa = "PBXBuildFile";
+fileRef = "D4D8E63E3E528F4506CB7E0F";
+};
+383B443EF85941F02128C815 = {
+isa = "PBXBuildFile";
+fileRef = "D9B332EFC4A9327D8E370A42";
+};
+9365094CF779C4EB77B692B8 = {
+isa = "PBXBuildFile";
+fileRef = "839D0E5F863A71BB57C275A0";
+};
+80727E024D2AA1E1E74D205C = {
+isa = "PBXBuildFile";
+fileRef = "AC291F4A01CB11CC27EFC82D";
+};
+5D7EA1FA2404F25D6ECE819E = {
+isa = "PBXBuildFile";
+fileRef = "4E5E2AA9368B899E8A1E8273";
+};
+3BD4A9647682B8259B52C4AF = {
+isa = "PBXBuildFile";
+fileRef = "6256917531D5587BBE2B6246";
+};
+3368FC943635AC42099A4C30 = {
+isa = "PBXBuildFile";
+fileRef = "43EB6924E6DBA7498BC70AD7";
+};
+2FBBA3469A5C293BE113C129 = {
+isa = "PBXBuildFile";
+fileRef = "089786853AA93080270F8FB1";
+};
+3378780019B8FA17F45CAFBE = {
+isa = "PBXBuildFile";
+fileRef = "3FC40B799697479EF4EAE5BE";
+};
+7E2BF3D0365790C34D326714 = {
+isa = "PBXBuildFile";
+fileRef = "5690F975AADA4294A24FC43A";
+};
+DA35F071987960FFFFCC7444 = {
+isa = "PBXBuildFile";
+fileRef = "C66DBA70B4535BA241D152A4";
+};
+AC59F1C266743B1A76D000A2 = {
+isa = "PBXBuildFile";
+fileRef = "03168DFE902B47D49C65DFF9";
+};
+B31C43DAA6BA513C1249BE9C = {
+isa = "PBXBuildFile";
+fileRef = "9612637ED751ECCD871CE82E";
+};
+ED6BFCEAEF85B4329EAA513C = {
+isa = "PBXBuildFile";
+fileRef = "9C97719C8188DEF92552F418";
+};
+F01E5A08E51E0E978DB4DBF9 = {
+isa = "PBXBuildFile";
+fileRef = "5B10BB27B10D1611C30896AB";
+};
+947638CB08EED79867137B88 = {
+isa = "PBXBuildFile";
+fileRef = "9C15AE484EFAF6CC9B27A839";
+};
+CC7AD6F6B50D13ED260E51B1 = {
+isa = "PBXBuildFile";
+fileRef = "FEE892688969BFDFF716051F";
+};
+F9BBBACAAFB9B4E2D719F7E4 = {
+isa = "PBXBuildFile";
+fileRef = "FF8137D9A5994E8038D40A3A";
+};
+E255DEB45ADB58812DA473BA = {
+isa = "PBXBuildFile";
+fileRef = "60C89A6F09E6E1C1F6048C99";
+};
+F8202731C33440D537711F18 = {
+isa = "PBXBuildFile";
+fileRef = "16AECD48E6C126390D740B54";
+};
+BCDEAD9D8A389E97D82B1761 = {
+isa = "PBXBuildFile";
+fileRef = "4563E09F8C04CA314828AF8B";
+};
+43959AE4B705A7769B1FA544 = {
+isa = "PBXBuildFile";
+fileRef = "95C5E5A0C428F2449906A7DA";
+};
+A10B28C95C6ABEBDF269430F = {
+isa = "PBXBuildFile";
+fileRef = "4EC467B9A3E4BE1E7F6FE97C";
+};
+660592BA78632C945373A478 = {
+isa = "PBXBuildFile";
+fileRef = "F9B88882F45614706E310F4F";
+};
+E136A60E5B39612F784DB303 = {
+isa = "PBXBuildFile";
+fileRef = "F4F586B8573A5A853CE4CB41";
+};
+121CC9218A331254C31DCE8A = {
+isa = "PBXBuildFile";
+fileRef = "FDFA75BD7598DC7B8D500CF6";
+};
+003D63E351F6A58391E40805 = {
+isa = "PBXBuildFile";
+fileRef = "C942BF81B744F19C1B134211";
+};
+E2B83F51AA2E73AD99865355 = {
+isa = "PBXBuildFile";
+fileRef = "C9D7D3E43B1B610145D18C90";
+};
+224C1C5399570D98833C46A2 = {
+isa = "PBXBuildFile";
+fileRef = "410B4B1D91EC3868B34E11E7";
+};
+D24338A88B67E3E10F29CB0C = {
+isa = "PBXBuildFile";
+fileRef = "C6F5EFBDB42BFB68F3917628";
+};
+7F2F9BF367218E9C32C4384C = {
+isa = "PBXBuildFile";
+fileRef = "96105381DB0C6B62A2F9F95B";
+};
+A10A012857EB254000463371 = {
+isa = "PBXBuildFile";
+fileRef = "85199730F2CE6709A4112740";
+};
+F55D36349AC1CA27D53033EA = {
+isa = "PBXBuildFile";
+fileRef = "122188BBAE20E7D7C295E0CE";
+};
+751B6445DE38A539D2CE860E = {
+isa = "PBXBuildFile";
+fileRef = "6A78BCC99130230D9CD1F504";
+};
+D0FFDE1D3B69987D71359611 = {
+isa = "PBXFileReference";
+path = "Apps/TV/Assets.xcassets";
+lastKnownFileType = "folder.assetcatalog";
+sourceTree = "<group>";
+};
+90298C3CF343E6C1ACB0FED6 = {
+isa = "PBXBuildFile";
+fileRef = "D0FFDE1D3B69987D71359611";
+};
+B077C53F112E7EAD4B57CD2C = {
+isa = "XCSwiftPackageProductDependency";
+productName = "AksaraKit";
+package = "CBC8A597A67C465497550C4A";
+};
+DC2B5DB3B6FADAA9D94EB889 = {
+isa = "PBXBuildFile";
+productRef = "B077C53F112E7EAD4B57CD2C";
+};
+BCC16374D95B0933FDBC8DBE = {
+isa = "PBXSourcesBuildPhase";
+files = ("772877E46194E630C534A0E9","1029F838FA69C2AF21FF0B16","3D5CCA3ECD826AB5CC1B7FAF","01F884A1EEF488E9B4B0CC55","383B443EF85941F02128C815","9365094CF779C4EB77B692B8","80727E024D2AA1E1E74D205C","5D7EA1FA2404F25D6ECE819E","3BD4A9647682B8259B52C4AF","3368FC943635AC42099A4C30","2FBBA3469A5C293BE113C129","3378780019B8FA17F45CAFBE","7E2BF3D0365790C34D326714","DA35F071987960FFFFCC7444","AC59F1C266743B1A76D000A2","B31C43DAA6BA513C1249BE9C","ED6BFCEAEF85B4329EAA513C","F01E5A08E51E0E978DB4DBF9","947638CB08EED79867137B88","CC7AD6F6B50D13ED260E51B1","F9BBBACAAFB9B4E2D719F7E4","E255DEB45ADB58812DA473BA","F8202731C33440D537711F18","BCDEAD9D8A389E97D82B1761","43959AE4B705A7769B1FA544","A10B28C95C6ABEBDF269430F","660592BA78632C945373A478","E136A60E5B39612F784DB303","121CC9218A331254C31DCE8A","003D63E351F6A58391E40805","E2B83F51AA2E73AD99865355","224C1C5399570D98833C46A2","D24338A88B67E3E10F29CB0C","7F2F9BF367218E9C32C4384C",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+D8ADBAF4417A77DA2FF63EF1 = {
+isa = "PBXResourcesBuildPhase";
+files = ("A10A012857EB254000463371","F55D36349AC1CA27D53033EA","751B6445DE38A539D2CE860E","90298C3CF343E6C1ACB0FED6",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+7B9CCA0C6059FE62B6694A8C = {
+isa = "PBXFrameworksBuildPhase";
+files = ("DC2B5DB3B6FADAA9D94EB889",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+A66E7C49A4F08205811D8F2C = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.application";
+path = "AksaraTV.app";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+93A4503A8EC710F1BE895C35 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "appletvos";
+PRODUCT_NAME = "AksaraTV";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).tv";
+INFOPLIST_FILE = "Apps/TV/Info.plist";
+SWIFT_VERSION = "6.0";
+SWIFT_APPROACHABLE_CONCURRENCY = "YES";
+OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+MACOSX_DEPLOYMENT_TARGET = "15.0";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+CODE_SIGN_STYLE = "Automatic";
+ENABLE_HARDENED_RUNTIME = "YES";
+TARGETED_DEVICE_FAMILY = "3";
+SUPPORTS_MACCATALYST = "NO";
+ASSETCATALOG_COMPILER_APPICON_NAME = "AksaraTV";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+};
+};
+D10C503DFF117C292B1874B5 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "appletvos";
+PRODUCT_NAME = "AksaraTV";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).tv";
+INFOPLIST_FILE = "Apps/TV/Info.plist";
+SWIFT_VERSION = "6.0";
+SWIFT_APPROACHABLE_CONCURRENCY = "YES";
+OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+MACOSX_DEPLOYMENT_TARGET = "15.0";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+CODE_SIGN_STYLE = "Automatic";
+ENABLE_HARDENED_RUNTIME = "YES";
+TARGETED_DEVICE_FAMILY = "3";
+SUPPORTS_MACCATALYST = "NO";
+ASSETCATALOG_COMPILER_APPICON_NAME = "AksaraTV";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+};
+};
+6405D6EDFCF49DD7CFFD95E7 = {
+isa = "XCConfigurationList";
+buildConfigurations = ("93A4503A8EC710F1BE895C35","D10C503DFF117C292B1874B5",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+10D455AAD2DC805374413AD2 = {
+isa = "PBXNativeTarget";
+name = "AksaraTV";
+productName = "AksaraTV";
+productReference = "A66E7C49A4F08205811D8F2C";
+productType = "com.apple.product-type.application";
+buildConfigurationList = "6405D6EDFCF49DD7CFFD95E7";
+buildPhases = ("BCC16374D95B0933FDBC8DBE","D8ADBAF4417A77DA2FF63EF1","7B9CCA0C6059FE62B6694A8C",);
+dependencies = ();
+packageProductDependencies = ("B077C53F112E7EAD4B57CD2C",);
+};
+590AC76BA7DC0EAE0F2DDEEE = {
+isa = "PBXFileReference";
+path = "Tests/TV/RemoteTests.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+6293794166274C58A7D39AC1 = {
+isa = "PBXBuildFile";
+fileRef = "590AC76BA7DC0EAE0F2DDEEE";
+};
+F38ABA76BDCA47B11362E78A = {
+isa = "PBXSourcesBuildPhase";
+files = ("6293794166274C58A7D39AC1",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+F82BD6C10FDDDC7F31130998 = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.cfbundle";
+path = "AksaraTVRemoteTests.xctest";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+83AC60F5B7381F62F5217D2B = {
+isa = "PBXTargetDependency";
+target = "10D455AAD2DC805374413AD2";
+};
+B8C55A70B765C52ECC9BE5C8 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "appletvos";
+PRODUCT_NAME = "AksaraTVRemoteTests";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).tv.remoteTests";
+GENERATE_INFOPLIST_FILE = "YES";
+SWIFT_VERSION = "6.0";
+TARGETED_DEVICE_FAMILY = "3";
+TEST_TARGET_NAME = "AksaraTV";
+CODE_SIGN_STYLE = "Automatic";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+};
+};
+F2FED42666D380E1C22D1895 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "appletvos";
+PRODUCT_NAME = "AksaraTVRemoteTests";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).tv.remoteTests";
+GENERATE_INFOPLIST_FILE = "YES";
+SWIFT_VERSION = "6.0";
+TARGETED_DEVICE_FAMILY = "3";
+TEST_TARGET_NAME = "AksaraTV";
+CODE_SIGN_STYLE = "Automatic";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+};
+};
+8B91EEFA8A98ACE56797E05C = {
+isa = "XCConfigurationList";
+buildConfigurations = ("B8C55A70B765C52ECC9BE5C8","F2FED42666D380E1C22D1895",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+2E4736254930461F99EFC666 = {
+isa = "PBXNativeTarget";
+name = "AksaraTVRemoteTests";
+productName = "AksaraTVRemoteTests";
+productReference = "F82BD6C10FDDDC7F31130998";
+productType = "com.apple.product-type.bundle.ui-testing";
+buildConfigurationList = "8B91EEFA8A98ACE56797E05C";
+buildPhases = ("F38ABA76BDCA47B11362E78A",);
+dependencies = ("83AC60F5B7381F62F5217D2B",);
+};
+502522BBA964AEC02FBA5E63 = {
+isa = "PBXBuildFile";
+fileRef = "15E38BD3CA45C51CFB636F61";
+};
+A0D3C4654B9A746BA9FF7E1E = {
+isa = "PBXBuildFile";
+fileRef = "10DF88008C500546EF29F8C8";
+};
+CDC4DAB7EC56A8999F05A245 = {
+isa = "PBXBuildFile";
+fileRef = "AF708E6F5BA3EC7DBC217F0F";
+};
+D82EBF5CFBED3DBEE57C6C4B = {
+isa = "PBXBuildFile";
+fileRef = "D4D8E63E3E528F4506CB7E0F";
+};
+DE8C4A272CC022D1436A9AB3 = {
+isa = "PBXBuildFile";
+fileRef = "D9B332EFC4A9327D8E370A42";
+};
+51448EB7A4C95041091650DE = {
+isa = "PBXBuildFile";
+fileRef = "839D0E5F863A71BB57C275A0";
+};
+2B327ACA2A2EE35D035532AC = {
+isa = "PBXBuildFile";
+fileRef = "AC291F4A01CB11CC27EFC82D";
+};
+3207C5D605127C60473720C6 = {
+isa = "PBXBuildFile";
+fileRef = "4E5E2AA9368B899E8A1E8273";
+};
+DC82C65358374C5E2431A9B9 = {
+isa = "PBXBuildFile";
+fileRef = "6256917531D5587BBE2B6246";
+};
+2EFBB2C7EFC9E73D6800D99C = {
+isa = "PBXBuildFile";
+fileRef = "43EB6924E6DBA7498BC70AD7";
+};
+CB32E340EB78E556FE0A8EF3 = {
+isa = "PBXBuildFile";
+fileRef = "089786853AA93080270F8FB1";
+};
+B3BE3B0C7F6F4E0C47028FF5 = {
+isa = "PBXBuildFile";
+fileRef = "3FC40B799697479EF4EAE5BE";
+};
+F9CA42390E54A7D87DF84438 = {
+isa = "PBXBuildFile";
+fileRef = "5690F975AADA4294A24FC43A";
+};
+48AB1E781E965F9BDC99F843 = {
+isa = "PBXBuildFile";
+fileRef = "C66DBA70B4535BA241D152A4";
+};
+10C7EBB600DFD3500DB6CBDE = {
+isa = "PBXBuildFile";
+fileRef = "03168DFE902B47D49C65DFF9";
+};
+203AF85BF723810D12A23B19 = {
+isa = "PBXBuildFile";
+fileRef = "9612637ED751ECCD871CE82E";
+};
+AC8C227EA06480B8B4C74EFD = {
+isa = "PBXBuildFile";
+fileRef = "9C97719C8188DEF92552F418";
+};
+656B9B3FD885311471AEC391 = {
+isa = "PBXBuildFile";
+fileRef = "5B10BB27B10D1611C30896AB";
+};
+71CAA961F21B06A54DC19173 = {
+isa = "PBXBuildFile";
+fileRef = "9C15AE484EFAF6CC9B27A839";
+};
+6B34CCE256ECEAB9DDBBBB20 = {
+isa = "PBXBuildFile";
+fileRef = "FEE892688969BFDFF716051F";
+};
+E860D14FDDFF2E194F1B89B6 = {
+isa = "PBXBuildFile";
+fileRef = "FF8137D9A5994E8038D40A3A";
+};
+F11E7BCB0811BAC54DDF3548 = {
+isa = "PBXBuildFile";
+fileRef = "60C89A6F09E6E1C1F6048C99";
+};
+BD25BD060B1F30EB3E0BCA1C = {
+isa = "PBXBuildFile";
+fileRef = "16AECD48E6C126390D740B54";
+};
+BEF86B9AD7914429B261925E = {
+isa = "PBXBuildFile";
+fileRef = "4563E09F8C04CA314828AF8B";
+};
+075CC3B7D872CFA8EF1064D2 = {
+isa = "PBXBuildFile";
+fileRef = "95C5E5A0C428F2449906A7DA";
+};
+1012C42D8925626A7ECCAF89 = {
+isa = "PBXBuildFile";
+fileRef = "4EC467B9A3E4BE1E7F6FE97C";
+};
+057ECFA695B2286AA3979693 = {
+isa = "PBXBuildFile";
+fileRef = "F9B88882F45614706E310F4F";
+};
+D1CDE41699EB4FB80372C490 = {
+isa = "PBXBuildFile";
+fileRef = "F4F586B8573A5A853CE4CB41";
+};
+31A574AA72CA08A226001CBE = {
+isa = "PBXBuildFile";
+fileRef = "FDFA75BD7598DC7B8D500CF6";
+};
+B7F8DECBFE2A6F6851CDBBA5 = {
+isa = "PBXBuildFile";
+fileRef = "C942BF81B744F19C1B134211";
+};
+C2A741FF081944B8801DE88B = {
+isa = "PBXBuildFile";
+fileRef = "C9D7D3E43B1B610145D18C90";
+};
+3C49E992D40C710EAF406882 = {
+isa = "PBXFileReference";
+path = "Apps/Drive/DriveControls.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+9523B6494FF7543E032CC1D0 = {
+isa = "PBXBuildFile";
+fileRef = "3C49E992D40C710EAF406882";
+};
+440492AC866C65A3F2304FF1 = {
+isa = "PBXFileReference";
+path = "Apps/Drive/CarPreferences.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+6BA78DDA6B6D818EA8A41A3C = {
+isa = "PBXBuildFile";
+fileRef = "440492AC866C65A3F2304FF1";
+};
+ECFFBE9E175A7A4B152EA56A = {
+isa = "PBXFileReference";
+path = "Apps/Drive/DriveShortcut.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+EDEAFABAAF2C6BA18DD14A4C = {
+isa = "PBXBuildFile";
+fileRef = "ECFFBE9E175A7A4B152EA56A";
+};
+B065088C26571CA6092DF6CF = {
+isa = "PBXBuildFile";
+fileRef = "410B4B1D91EC3868B34E11E7";
+};
+3AB533E4319D618D06D7036E = {
+isa = "PBXBuildFile";
+fileRef = "C6F5EFBDB42BFB68F3917628";
+};
+6610BDA1F563AA1C67AA1402 = {
+isa = "PBXBuildFile";
+fileRef = "96105381DB0C6B62A2F9F95B";
+};
+523477A2C282425CF7BBA92D = {
+isa = "PBXBuildFile";
+fileRef = "85199730F2CE6709A4112740";
+};
+E60A8A0752CEFD0743B3C3DC = {
+isa = "PBXBuildFile";
+fileRef = "122188BBAE20E7D7C295E0CE";
+};
+526120D15C7A29D9ECC901BA = {
+isa = "PBXBuildFile";
+fileRef = "6A78BCC99130230D9CD1F504";
+};
+2F769C96D2993BBE22427874 = {
+isa = "PBXFileReference";
+path = "Apps/Phone/Assets.xcassets";
+lastKnownFileType = "folder.assetcatalog";
+sourceTree = "<group>";
+};
+97249EF7E461BB1F0D0C4578 = {
+isa = "PBXBuildFile";
+fileRef = "2F769C96D2993BBE22427874";
+};
+EF4C0B117A6DCAB427B46AC9 = {
+isa = "XCSwiftPackageProductDependency";
+productName = "AksaraKit";
+package = "CBC8A597A67C465497550C4A";
+};
+258FC353673A62E5EA68343E = {
+isa = "PBXBuildFile";
+productRef = "EF4C0B117A6DCAB427B46AC9";
+};
+81204A5EAD81BF996A357539 = {
+isa = "PBXSourcesBuildPhase";
+files = ("502522BBA964AEC02FBA5E63","A0D3C4654B9A746BA9FF7E1E","CDC4DAB7EC56A8999F05A245","D82EBF5CFBED3DBEE57C6C4B","DE8C4A272CC022D1436A9AB3","51448EB7A4C95041091650DE","2B327ACA2A2EE35D035532AC","3207C5D605127C60473720C6","DC82C65358374C5E2431A9B9","2EFBB2C7EFC9E73D6800D99C","CB32E340EB78E556FE0A8EF3","B3BE3B0C7F6F4E0C47028FF5","F9CA42390E54A7D87DF84438","48AB1E781E965F9BDC99F843","10C7EBB600DFD3500DB6CBDE","203AF85BF723810D12A23B19","AC8C227EA06480B8B4C74EFD","656B9B3FD885311471AEC391","71CAA961F21B06A54DC19173","6B34CCE256ECEAB9DDBBBB20","E860D14FDDFF2E194F1B89B6","F11E7BCB0811BAC54DDF3548","BD25BD060B1F30EB3E0BCA1C","BEF86B9AD7914429B261925E","075CC3B7D872CFA8EF1064D2","1012C42D8925626A7ECCAF89","057ECFA695B2286AA3979693","D1CDE41699EB4FB80372C490","31A574AA72CA08A226001CBE","B7F8DECBFE2A6F6851CDBBA5","C2A741FF081944B8801DE88B","9523B6494FF7543E032CC1D0","6BA78DDA6B6D818EA8A41A3C","EDEAFABAAF2C6BA18DD14A4C","B065088C26571CA6092DF6CF","3AB533E4319D618D06D7036E","6610BDA1F563AA1C67AA1402",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+FD4EBF7A7F5BFD15081F73A4 = {
+isa = "PBXResourcesBuildPhase";
+files = ("523477A2C282425CF7BBA92D","E60A8A0752CEFD0743B3C3DC","526120D15C7A29D9ECC901BA","97249EF7E461BB1F0D0C4578",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+21C71637E56D997E433AB2A7 = {
+isa = "PBXFrameworksBuildPhase";
+files = ("258FC353673A62E5EA68343E",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+FA3C0872E16FFCF6FB0B4F0C = {
+isa = "PBXFileReference";
+path = "Apps/Drive/DriveWidget.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+64846F16EA7A2FAC02169D98 = {
+isa = "PBXBuildFile";
+fileRef = "FA3C0872E16FFCF6FB0B4F0C";
+};
+BE683A7DC1F82474305919D6 = {
+isa = "PBXBuildFile";
+fileRef = "3C49E992D40C710EAF406882";
+};
+35368ECAF07AAB2EDF481B3A = {
+isa = "PBXBuildFile";
+fileRef = "15E38BD3CA45C51CFB636F61";
+};
+902EF1FDEEF9363B295ECB13 = {
+isa = "PBXSourcesBuildPhase";
+files = ("64846F16EA7A2FAC02169D98","BE683A7DC1F82474305919D6","35368ECAF07AAB2EDF481B3A",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+0AD7C2B7B7CBF3E62ED96F34 = {
+isa = "PBXFrameworksBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+4EDC100A2C6C6CD9CE1E8942 = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.app-extension";
+path = "AksaraDrive.appex";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+3332F6F671D39AF4F2C20133 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "iphoneos";
+PRODUCT_NAME = "AksaraDrive";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).phone.drive";
+INFOPLIST_FILE = "Apps/Drive/Info.plist";
+SWIFT_VERSION = "6.0";
+OTHER_SWIFT_FLAGS = "$(inherited) -D DRIVE_EXTENSION";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TARGETED_DEVICE_FAMILY = "1";
+SUPPORTS_MACCATALYST = "NO";
+CODE_SIGN_STYLE = "Automatic";
+SKIP_INSTALL = "YES";
+APPLICATION_EXTENSION_API_ONLY = "YES";
+CODE_SIGN_ENTITLEMENTS = "Apps/Drive/AksaraDrive.entitlements";
+LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+};
+};
+2A7A6E7962E925E57C230037 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "iphoneos";
+PRODUCT_NAME = "AksaraDrive";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).phone.drive";
+INFOPLIST_FILE = "Apps/Drive/Info.plist";
+SWIFT_VERSION = "6.0";
+OTHER_SWIFT_FLAGS = "$(inherited) -D DRIVE_EXTENSION";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TARGETED_DEVICE_FAMILY = "1";
+SUPPORTS_MACCATALYST = "NO";
+CODE_SIGN_STYLE = "Automatic";
+SKIP_INSTALL = "YES";
+APPLICATION_EXTENSION_API_ONLY = "YES";
+CODE_SIGN_ENTITLEMENTS = "Apps/Drive/AksaraDrive.entitlements";
+LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+};
+};
+FCF5561B63BE6A13EB8E7FB2 = {
+isa = "XCConfigurationList";
+buildConfigurations = ("3332F6F671D39AF4F2C20133","2A7A6E7962E925E57C230037",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+ACC68BF46555EC5EE811A222 = {
+isa = "PBXNativeTarget";
+name = "AksaraDrive";
+productName = "AksaraDrive";
+productReference = "4EDC100A2C6C6CD9CE1E8942";
+productType = "com.apple.product-type.app-extension";
+buildConfigurationList = "FCF5561B63BE6A13EB8E7FB2";
+buildPhases = ("902EF1FDEEF9363B295ECB13","0AD7C2B7B7CBF3E62ED96F34",);
+dependencies = ();
+packageProductDependencies = ();
+};
+3DB6036AEB7E8CC3F0AC0B09 = {
+isa = "PBXBuildFile";
+fileRef = "4EDC100A2C6C6CD9CE1E8942";
+settings = {
+ATTRIBUTES = ("RemoveHeadersOnCopy",);
+};
+};
+C6B1FAF60C0068B500A054E4 = {
+isa = "PBXTargetDependency";
+target = "ACC68BF46555EC5EE811A222";
+};
+655B207DFD504D5531157A3C = {
+isa = "PBXCopyFilesBuildPhase";
+name = "Embed App Extensions";
+dstPath = "";
+dstSubfolderSpec = 13;
+files = ("3DB6036AEB7E8CC3F0AC0B09",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+AA77E791B1EEA1F838AA0B0E = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.application";
+path = "AksaraPhone.app";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+A7FE60544F7D7A9029A17890 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "iphoneos";
+PRODUCT_NAME = "AksaraPhone";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).phone";
+INFOPLIST_FILE = "Apps/Phone/Info.plist";
+SWIFT_VERSION = "6.0";
+SWIFT_APPROACHABLE_CONCURRENCY = "YES";
+OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+MACOSX_DEPLOYMENT_TARGET = "15.0";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+CODE_SIGN_STYLE = "Automatic";
+ENABLE_HARDENED_RUNTIME = "YES";
+TARGETED_DEVICE_FAMILY = "1";
+SUPPORTS_MACCATALYST = "NO";
+ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+CODE_SIGN_ENTITLEMENTS = "Apps/Phone/AksaraPhone.entitlements";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+};
+};
+DCE7358102C6CB52C002C078 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "iphoneos";
+PRODUCT_NAME = "AksaraPhone";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).phone";
+INFOPLIST_FILE = "Apps/Phone/Info.plist";
+SWIFT_VERSION = "6.0";
+SWIFT_APPROACHABLE_CONCURRENCY = "YES";
+OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+MACOSX_DEPLOYMENT_TARGET = "15.0";
+IPHONEOS_DEPLOYMENT_TARGET = "18.0";
+TVOS_DEPLOYMENT_TARGET = "18.0";
+CODE_SIGN_STYLE = "Automatic";
+ENABLE_HARDENED_RUNTIME = "YES";
+TARGETED_DEVICE_FAMILY = "1";
+SUPPORTS_MACCATALYST = "NO";
+ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+CODE_SIGN_ENTITLEMENTS = "Apps/Phone/AksaraPhone.entitlements";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+};
+};
+9DB8FA261DD0436828B37C3D = {
+isa = "XCConfigurationList";
+buildConfigurations = ("A7FE60544F7D7A9029A17890","DCE7358102C6CB52C002C078",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+4B7A4717F2890F0D03DEF2B5 = {
+isa = "PBXNativeTarget";
+name = "AksaraPhone";
+productName = "AksaraPhone";
+productReference = "AA77E791B1EEA1F838AA0B0E";
+productType = "com.apple.product-type.application";
+buildConfigurationList = "9DB8FA261DD0436828B37C3D";
+buildPhases = ("81204A5EAD81BF996A357539","FD4EBF7A7F5BFD15081F73A4","21C71637E56D997E433AB2A7","655B207DFD504D5531157A3C",);
+dependencies = ("C6B1FAF60C0068B500A054E4",);
+packageProductDependencies = ("EF4C0B117A6DCAB427B46AC9",);
+};
+0DB51B69F1E1C0ECE0472329 = {
+isa = "PBXFileReference";
+path = "Tests/Phone/DriveTests.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+B295DAAEB1BA0ED1C9EF8B76 = {
+isa = "PBXBuildFile";
+fileRef = "0DB51B69F1E1C0ECE0472329";
+};
+243AC43EEE4CE54B1147196C = {
+isa = "PBXSourcesBuildPhase";
+files = ("B295DAAEB1BA0ED1C9EF8B76",);
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+EC53631E1E8F7F4707E41E28 = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.cfbundle";
+path = "AksaraDriveTests.xctest";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+8DA7C70B397CA93C48E3B662 = {
+isa = "PBXTargetDependency";
+target = "4B7A4717F2890F0D03DEF2B5";
+};
+2504D8E1B375B34A1AC276D8 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "iphoneos";
+PRODUCT_NAME = "AksaraDriveTests";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).phone.driveTests";
+GENERATE_INFOPLIST_FILE = "YES";
+SWIFT_VERSION = "6.0";
+TARGETED_DEVICE_FAMILY = "1";
+TEST_TARGET_NAME = "AksaraPhone";
+CODE_SIGN_STYLE = "Automatic";
+IPHONEOS_DEPLOYMENT_TARGET = "27.0";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+};
+};
+321DD19BEEADAB8E4B7D5008 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "iphoneos";
+PRODUCT_NAME = "AksaraDriveTests";
+PRODUCT_BUNDLE_IDENTIFIER = "$(AKSARA_BUNDLE_PREFIX).phone.driveTests";
+GENERATE_INFOPLIST_FILE = "YES";
+SWIFT_VERSION = "6.0";
+TARGETED_DEVICE_FAMILY = "1";
+TEST_TARGET_NAME = "AksaraPhone";
+CODE_SIGN_STYLE = "Automatic";
+IPHONEOS_DEPLOYMENT_TARGET = "27.0";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+};
+};
+28614DA6D76A85303C708772 = {
+isa = "XCConfigurationList";
+buildConfigurations = ("2504D8E1B375B34A1AC276D8","321DD19BEEADAB8E4B7D5008",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+99D0CC949965C7684FEB33B5 = {
+isa = "PBXNativeTarget";
+name = "AksaraDriveTests";
+productName = "AksaraDriveTests";
+productReference = "EC53631E1E8F7F4707E41E28";
+productType = "com.apple.product-type.bundle.ui-testing";
+buildConfigurationList = "28614DA6D76A85303C708772";
+buildPhases = ("243AC43EEE4CE54B1147196C",);
+dependencies = ("8DA7C70B397CA93C48E3B662",);
+};
+BDFC0299F3D988BA46A2FF52 = {
+isa = "PBXFileReference";
+path = "Config/Shared.xcconfig";
+lastKnownFileType = "text.xcconfig";
+sourceTree = "<group>";
+};
+DA7FD3782F4A92D038690B6F = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+ONLY_ACTIVE_ARCH = "YES";
+CLANG_ENABLE_MODULES = "YES";
+ENABLE_USER_SCRIPT_SANDBOXING = "YES";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+};
+baseConfigurationReference = "BDFC0299F3D988BA46A2FF52";
+};
+0FDFF1B7E4E29F715B436E52 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+ONLY_ACTIVE_ARCH = "YES";
+CLANG_ENABLE_MODULES = "YES";
+ENABLE_USER_SCRIPT_SANDBOXING = "YES";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+};
+baseConfigurationReference = "BDFC0299F3D988BA46A2FF52";
+};
+764BA5B121288A6DA4218503 = {
+isa = "XCConfigurationList";
+buildConfigurations = ("DA7FD3782F4A92D038690B6F","0FDFF1B7E4E29F715B436E52",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+4EDC8BFAFC6BD936B849F38C = {
+isa = "PBXGroup";
+name = "Products";
+children = ("ADB696C8BB992792942E1D09","A66E7C49A4F08205811D8F2C","F82BD6C10FDDDC7F31130998","4EDC100A2C6C6CD9CE1E8942","AA77E791B1EEA1F838AA0B0E","EC53631E1E8F7F4707E41E28",);
+sourceTree = "<group>";
+};
+AD936FCBED631FA67E05C3EA = {
+isa = "PBXGroup";
+children = ("15E38BD3CA45C51CFB636F61","10DF88008C500546EF29F8C8","AF708E6F5BA3EC7DBC217F0F","D4D8E63E3E528F4506CB7E0F","D9B332EFC4A9327D8E370A42","839D0E5F863A71BB57C275A0","AC291F4A01CB11CC27EFC82D","4E5E2AA9368B899E8A1E8273","6256917531D5587BBE2B6246","43EB6924E6DBA7498BC70AD7","089786853AA93080270F8FB1","3FC40B799697479EF4EAE5BE","5690F975AADA4294A24FC43A","C66DBA70B4535BA241D152A4","03168DFE902B47D49C65DFF9","9612637ED751ECCD871CE82E","9C97719C8188DEF92552F418","5B10BB27B10D1611C30896AB","9C15AE484EFAF6CC9B27A839","FEE892688969BFDFF716051F","FF8137D9A5994E8038D40A3A","60C89A6F09E6E1C1F6048C99","16AECD48E6C126390D740B54","4563E09F8C04CA314828AF8B","95C5E5A0C428F2449906A7DA","4EC467B9A3E4BE1E7F6FE97C","F9B88882F45614706E310F4F","F4F586B8573A5A853CE4CB41","FDFA75BD7598DC7B8D500CF6","C942BF81B744F19C1B134211","C9D7D3E43B1B610145D18C90","410B4B1D91EC3868B34E11E7","C6F5EFBDB42BFB68F3917628","96105381DB0C6B62A2F9F95B","85199730F2CE6709A4112740","122188BBAE20E7D7C295E0CE","6A78BCC99130230D9CD1F504","C19CDA1AC80CC0975A664C98","D0FFDE1D3B69987D71359611","590AC76BA7DC0EAE0F2DDEEE","3C49E992D40C710EAF406882","440492AC866C65A3F2304FF1","ECFFBE9E175A7A4B152EA56A","2F769C96D2993BBE22427874","FA3C0872E16FFCF6FB0B4F0C","0DB51B69F1E1C0ECE0472329","BDFC0299F3D988BA46A2FF52","4EDC8BFAFC6BD936B849F38C",);
+sourceTree = "<group>";
+};
+244210E48437B6556980A702 = {
+isa = "PBXProject";
+mainGroup = "AD936FCBED631FA67E05C3EA";
+productRefGroup = "4EDC8BFAFC6BD936B849F38C";
+compatibilityVersion = "Xcode 15.0";
+targets = ("3D27C065089A83539F335441","10D455AAD2DC805374413AD2","2E4736254930461F99EFC666","ACC68BF46555EC5EE811A222","4B7A4717F2890F0D03DEF2B5","99D0CC949965C7684FEB33B5",);
+packageReferences = ("CBC8A597A67C465497550C4A",);
+knownRegions = ("en","Base",);
+developmentRegion = "en";
+projectDirPath = "";
+projectRoot = "";
+buildConfigurationList = "764BA5B121288A6DA4218503";
+};
+};
+rootObject = "244210E48437B6556980A702";
+}

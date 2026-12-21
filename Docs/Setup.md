@@ -1,0 +1,100 @@
+# Setup and listening guide
+
+[Overview](../README.md) · [Developer guide](Development.md) · [Contributing](../CONTRIBUTING.md)
+
+## First run on a Mac
+
+Build 26 uses Swift 6, SwiftUI, Metal and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
+
+```sh
+git clone https://github.com/PrawiraGenestonlia/aksara.git
+cd aksara
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild -version
+swift test --package-path Packages/AksaraKit
+bash Tools/build.sh Mac Phone TV
+```
+
+You can also build just one target with `bash Tools/build.sh TV`. The script writes build products to `.artifacts/DerivedData` and logs to `.artifacts/`. The shared Xcode schemes are **AksaraMac**, **AksaraPhone** and **AksaraTV**. The phone target embeds **AksaraDrive**.
+
+### Preview Velvet Theatre from Terminal
+
+On a fresh clone, use an Apple TV simulator without a prior Aksara login. List the available simulators, then replace the example value with the identifier beside your Apple TV. Skip `boot` if it is already running.
+
+```sh
+xcrun simctl list devices available
+TV_SIMULATOR_UDID="paste-your-tv-simulator-id-here"
+xcrun simctl boot "$TV_SIMULATOR_UDID"
+xcrun simctl bootstatus "$TV_SIMULATOR_UDID"
+open -a Simulator
+app=.artifacts/DerivedData/Build/Products/Debug-appletvsimulator/AksaraTV.app
+xcrun simctl install "$TV_SIMULATOR_UDID" "$app"
+xcrun simctl launch "$TV_SIMULATOR_UDID" local.aksara.tv \
+  --proof --study-pair -studyPair 20 -roomMode World -readAlong NO --immersive
+```
+
+These commands use default bundle IDs. With a custom prefix, replace `local.aksara.tv` with the built app’s identifier. Stop the first run before switching previews.
+
+```sh
+xcrun simctl terminate "$TV_SIMULATOR_UDID" local.aksara.tv
+xcrun simctl launch "$TV_SIMULATOR_UDID" local.aksara.tv --proof --preview-library --idle
+```
+
+![The Apple TV demo shelf with ten original record sleeves and a speaker picker](Images/record-shelf.png)
+
+Choose a sleeve, open a record and try a sample speaker. No audio starts in this fixture. Remove the arguments for a normal launch. If the simulator stays on its Home Screen after a fast relaunch, stop the process in Xcode and run the scheme again.
+
+## Local configuration
+
+The simulator demo works with an empty configuration. Only configure live services where you have the applicable rights and permissions. See [the integration limits](../README.md#accounts-rights-and-privacy).
+
+Create the private file once. The following leaves an existing `.env` intact.
+
+```sh
+test -f .env || cp .env.example .env
+chmod 600 .env
+```
+
+Open `.env` locally and fill in the relevant lines. Use literal values with no quotes, `export`, inline comments or shell expressions. Never paste an OAuth client secret, password, access token, refresh token, signing key or GitHub credential here. A native app cannot keep values embedded in its bundle secret.
+
+| Setting | Where it comes from |
+| --- | --- |
+| `AKSARA_SPOTIFY_CLIENT_ID` | Public 32-character client ID from your [Spotify developer dashboard](https://developer.spotify.com/dashboard). The app uses [authorization code with PKCE](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow). |
+| `AKSARA_LRCLIB_APP_ID` | Public client-side application ID from the [LRCLIB developer portal](https://lrclib.net/developers). Keep any leading hyphen. |
+| `DEVELOPMENT_TEAM` | Your 10-character Apple team ID for device signing. Keep certificates and private keys in Keychain. |
+| `AKSARA_BUNDLE_PREFIX` | A unique reverse-DNS prefix you control for new device installs. Leave empty for `local.aksara`. Changing it creates a separate app identity. |
+
+After editing the file, run the configuration command before building from Xcode.
+
+```sh
+python3 Tools/configure.py
+open Aksara.xcodeproj
+```
+
+The build script runs the same command automatically. It accepts only the four settings above and never executes the file as shell code. Environment variables override matching lines, including empty values. The generated `.artifacts/Local.xcconfig` is ignored and owner-readable. To clear cached settings, remove the relevant lines from `.env`, unset matching shell overrides, run the command again and rebuild. Existing installed apps retain their old IDs until replaced.
+
+### Signing and provider settings
+
+- All platforms use the same Spotify redirect URI, `local-aksara-phone-spotify://callback`, with no trailing slash. The word `phone` is intentional on Mac and TV too. Use a client registration that accepts this exact redirect. The scheme is independent of your Apple bundle prefix.
+- The app requests `user-read-playback-state`, `user-modify-playback-state`, `playlist-read-private`, `playlist-read-collaborative` and `user-library-read` in one sign-in. Make sure the account can access your provider app. Spotify requires Premium for [starting and resuming playback](https://developer.spotify.com/personal/documentation/web-api/reference/start-a-users-playback).
+- The prefix expands to `.mac`, `.tv`, `.phone` and `.phone.drive` targets. Use the same team for the iPhone app and widget. They share a display Keychain group under the same prefix. Keep your original prefix to update an existing installation in place.
+- In Xcode, select the corresponding scheme, choose your paired device, check **Signing & Capabilities**, then run. For Apple TV pairing, open **Settings → Remotes and Devices → Remote App and Devices** on the TV and use Xcode’s device window on the same network. Keep device names, IDs and pairing codes out of commits.
+- To create a local Mac package with both IDs configured, quit the local app and run `bash Tools/package.sh`. The script verifies signing and both identifiers before replacing `Build/Aksara.app`. It saves the previous copy under `.artifacts/package.*/Previous.app`. This is a local development package.
+
+## Live controls
+
+1. Choose **Connect Spotify** on each device. On TV follow the sign-in prompt with a nearby phone or tablet. If the Mac or iPhone sheet closes early, try **Sign in through browser**. **Update Spotify access** upgrades an older sign-in missing library or control scopes.
+2. Enable **Show lyrics** separately if you want to use LRCLIB. A track can play on another speaker. When controls are visible, the display identifies the output Spotify reports.
+3. Pick an album, playlist or song. The shelf and track lists load more as you scroll. Search also checks later pages. With no active session, choose a speaker. If none appear, open Spotify on the intended device and refresh. A paused player can be resumed from the shelf.
+4. On TV, fullscreen normally opens automatically. Select brings back the controls. Back returns to the shelf. The foreground fullscreen view requests that tvOS stay awake, including through temporary handoffs. Your display may have separate panel protection.
+5. If a line consistently arrives early or late, adjust **Lyrics → Earlier / Later**. A different recording needs **Wrong lyrics?**. Some results have only plain text or no lyrics. Private sessions, local files, podcasts and ads are excluded.
+
+### Drive on iPhone
+
+Set up **Settings → CarPlay** while parked. Choose a favorite or keep **Controls only**. Add the **Drive** widget to a supported vehicle’s widget stack from iPhone Settings, or use the **Start Drive** shortcut. Drive offers playback controls without a standalone CarPlay launcher or animated lyrics. Its optional locked access is off by default.
+
+## What leaves the device
+
+Spotify receives sign-in, playback, library, artwork and transport requests. Refresh credentials are stored in the device Keychain. Aksara does not require a shared account service. Use **Disconnect Spotify** to remove that local grant.
+
+When enabled, LRCLIB receives the song title, artist, album when present and duration, plus the public application ID. Lookup results stay in memory. The device handles text analysis, layout and rendering. The widget shares display information with the phone app. Keep build logs, diagnostic captures and recordings of real sessions private.

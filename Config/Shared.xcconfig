@@ -1,0 +1,5 @@
+// The shared project builds the offline preview without a private settings file.
+AKSARA_BUNDLE_PREFIX = local.aksara
+AKSARA_SPOTIFY_CLIENT_ID =
+AKSARA_LRCLIB_APP_ID =
+#include? "../.artifacts/Local.xcconfig"
