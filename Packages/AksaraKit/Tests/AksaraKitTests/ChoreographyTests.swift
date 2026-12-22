@@ -63,11 +63,11 @@ private func plan(_ score: Score, _ i: Int, seed: Int = 10) -> Choreography {
   for mode in RoomMode.allCases {
     #expect(mode.next != mode && mode.next.next != mode && mode.next.next.next == mode)
   }
-  #expect(LyricWorld.allCases.count == 60)
-  #expect(Set(LyricWorld.allCases.map(\.name)).count == 60)
+  #expect(LyricWorld.allCases.count == 65)
+  #expect(Set(LyricWorld.allCases.map(\.name)).count == 65)
   #expect(
     LyricWorld.allCases.filter { !$0.automatic }.map(\.name) == ["Sector Nine", "Last Broadcast"])
-  #expect(LyricWorld(rawValue: -1) == nil && LyricWorld(rawValue: 60) == nil)
+  #expect(LyricWorld(rawValue: -1) == nil && LyricWorld(rawValue: 65) == nil)
   let score = try Score(
     rows: (0..<84).map { Row(start: Micros($0) * 3_500_000, text: "Amber \($0) in the air") },
     duration: 300_000_000, identity: "Study")

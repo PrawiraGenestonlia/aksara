@@ -40,7 +40,8 @@ struct Stage: View {
 
   var body: some View {
     let active = score?.indices(at: time) ?? []
-    let style = design ?? StageDesign(seed: Int(score?.seed ?? 0))
+    let selection = design ?? StageDesign(seed: Int(score?.seed ?? 0))
+    let style = mode == .world ? selection.forWorld() : selection
     let frozen = still || reduce
     let pigment = StageColors(style: style)
     // A pinned scene can still change color when a new cover arrives.

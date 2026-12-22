@@ -33,7 +33,7 @@ import Metal
       [00:16]Uncharacteristically
       [00:20]穿越城市，看見遠方的黎明
       """, duration: 24_000_000)
-    let plates = Edition.allCases.map { ($0, -1) } + ScenePair.all.map { ($0.gallery, $0.id) }
+    let plates = Edition.allCases.map { ($0, -1) } + ScenePair.all.map { ($0.worldPrint, $0.id) }
     for (w, h) in [(640, 360), (180, 390), (420, 320)] {
       let d = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)

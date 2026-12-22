@@ -36,21 +36,18 @@
     static let shared = StageOutput()
     var feed: StageFeed?
     var external = false
-    #if os(iOS)
-      let pip = PhonePicture()
-      var floating: Bool { pip.running }
-    #else
-      let windows = MacStages()
-      var floating: Bool { windows.mini != nil }
+    let pip = PhonePicture()
+    var floating: Bool { pip.running }
+    #if os(macOS)
+      let cast = MacAirPlay()
     #endif
     var presenting: Bool { external || floating }
 
     func clear() {
       feed = nil
-      #if os(iOS)
-        pip.stop()
-      #else
-        windows.close()
+      pip.stop()
+      #if os(macOS)
+        cast.stop()
       #endif
     }
   }
@@ -87,7 +84,7 @@
                 WorldPressing(
                   track: track, colors: StageColors(style: feed.style), position: now,
                   visibility: visibility, exchange: RecordMotion(change, at: host),
-                  outgoing: change?.outgoing, waiting: false, controls: false)
+                  waiting: false, controls: false)
               } else if feed.score == nil {
                 StageTitle(song: feed.song)
               }
@@ -129,11 +126,7 @@
     var body: some View {
       HStack(spacing: 12) {
         Button {
-          #if os(iOS)
-            if output.floating { output.pip.stop() } else { output.pip.start(spotify) }
-          #else
-            output.windows.toggleMini(spotify)
-          #endif
+          if output.floating { output.pip.stop() } else { output.pip.start(spotify) }
           options = false
         } label: {
           Label(
@@ -142,141 +135,32 @@
           )
           .frame(minHeight: 44)
         }.tabStyle()
-          #if os(iOS)
-            .disabled(!PhonePicture.supported)
-          #endif
+          .disabled(!PhonePicture.supported)
         Spacer(minLength: 0)
-        Button {
-          sharing = true
-        } label: {
-          Label(output.external ? "On display" : "AirPlay", systemImage: "airplayvideo")
-            .frame(minHeight: 44)
-        }.tabStyle()
-          .confirmationDialog("AirPlay", isPresented: $sharing, titleVisibility: .visible) {
-            #if os(macOS)
-              if output.external {
-                Button("Close lyrics window") { output.windows.stage?.close() }
-              } else {
-                Button("Open lyrics window") {
-                  output.windows.project(spotify, on: nil)
-                  options = false
-                }
-                ForEach(NSScreen.screens.dropFirst(), id: \.self) { screen in
-                  Button("Show on " + screen.localizedName) {
-                    output.windows.project(spotify, on: screen)
-                    options = false
-                  }
-                }
+        #if os(macOS)
+          AirPlayControl(spotify: spotify, cast: output.cast)
+        #else
+          Button {
+            sharing = true
+          } label: {
+            Label(output.external ? "On display" : "AirPlay", systemImage: "airplayvideo")
+              .frame(minHeight: 44)
+          }.tabStyle()
+            .confirmationDialog("AirPlay", isPresented: $sharing, titleVisibility: .visible) {
+              Button("Show fullscreen") {
+                options = false
+                hidden = true
               }
-            #endif
-            Button("Show fullscreen") {
-              options = false
-              hidden = true
-            }
-            Button("Cancel", role: .cancel) {}
-          } message: {
-            #if os(macOS)
-              Text(
-                "Open the lyrics window. In Control Center, choose Screen Mirroring, select your TV and share that window. You can also extend your display and choose it here."
-              )
-            #else
+              Button("Cancel", role: .cancel) {}
+            } message: {
               Text(
                 "Choose Screen Mirroring in Control Center, then select your TV. Keep this app open. For a mirrored screen, turn your phone sideways and use fullscreen."
               )
-            #endif
-          }
+            }
+        #endif
       }
     }
   }
-
-  #if os(macOS)
-    /// A real second Metal surface keeps the animation sharp when resized.
-    @MainActor @Observable final class MacStages: NSObject, NSWindowDelegate {
-      private(set) var mini: NSPanel?
-      private(set) var stage: NSWindow?
-      private weak var session: SpotifySession?
-      private let display = PlaybackDisplay()
-
-      func toggleMini(_ spotify: SpotifySession) {
-        if let mini {
-          mini.close()
-          return
-        }
-        let area = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1024, height: 768)
-        let frame = NSRect(x: area.maxX - 424, y: area.minY + 28, width: 400, height: 225)
-        let panel = NSPanel(
-          contentRect: frame,
-          styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
-          backing: .buffered, defer: false)
-        panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentAspectRatio = NSSize(width: 16, height: 9)
-        panel.contentMinSize = NSSize(width: 256, height: 144)
-        mini = panel
-        show(panel, spotify, small: true)
-      }
-
-      func project(_ spotify: SpotifySession, on screen: NSScreen?) {
-        guard stage == nil else { return }
-        let window = NSWindow(
-          contentRect: NSRect(x: 0, y: 0, width: 960, height: 540),
-          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-          backing: .buffered, defer: false)
-        window.collectionBehavior = [.fullScreenPrimary]
-        window.contentMinSize = NSSize(width: 420, height: 236)
-        if let screen {
-          let frame = screen.visibleFrame
-          window.setFrame(
-            frame.insetBy(dx: frame.width * 0.09, dy: frame.height * 0.09), display: false)
-        } else {
-          window.center()
-        }
-        stage = window
-        StageOutput.shared.external = true
-        show(window, spotify, small: false)
-        if screen != nil { window.toggleFullScreen(nil) }
-      }
-
-      private func show(_ window: NSWindow, _ spotify: SpotifySession, small: Bool) {
-        session = spotify
-        spotify.visible(small ? "lyrics-pip" : "lyrics-screen", true)
-        window.title = small ? "Picture in Picture" : "Lyrics"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.isMovableByWindowBackground = true
-        window.isReleasedWhenClosed = false
-        window.backgroundColor = .black
-        window.delegate = self
-        window.contentView = NSHostingView(
-          rootView: ProjectedStage(spotify: spotify, small: small)
-            .allowsHitTesting(false))
-        if small { window.orderFront(nil) } else { window.makeKeyAndOrderFront(nil) }
-      }
-
-      func windowWillClose(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow else { return }
-        if window === mini {
-          session?.visible("lyrics-pip", false)
-          mini = nil
-        } else if window === stage {
-          session?.visible("lyrics-screen", false)
-          StageOutput.shared.external = false
-          stage = nil
-          display.update(false)
-        }
-      }
-
-      func updateDisplay(_ playing: Bool) {
-        display.update(stage != nil && playing)
-      }
-      func close() {
-        mini?.close()
-        stage?.close()
-      }
-    }
-  #endif
 #endif
 
 #if !os(tvOS)
@@ -287,12 +171,12 @@
 
     func body(content: Content) -> some View {
       content
-        #if os(iOS)
-          .background {
-            PictureSource(controller: output.pip)
+        .background {
+          PictureSource(controller: output.pip)
             .aspectRatio(16 / 9, contentMode: .fit)
             .allowsHitTesting(false).accessibilityHidden(true)
-          }
+        }
+        #if os(iOS)
           .modifier(ExternalStage(spotify: spotify))
             #if DEBUG && targetEnvironment(simulator)
               .overlay(alignment: .top) {
@@ -307,8 +191,9 @@
             if !output.floating && phase == .background { spotify.setActive(false) }
           }
         #else
-          .onChange(of: output.external && spotify.track?.playing == true, initial: true) {
-            output.windows.updateDisplay(output.external && spotify.track?.playing == true)
+          .background {
+            CastSurface(player: output.cast.player).allowsHitTesting(false).accessibilityHidden(
+              true)
           }
         #endif
         .onChange(of: spotify.connected && spotify.lyricsEnabled) {

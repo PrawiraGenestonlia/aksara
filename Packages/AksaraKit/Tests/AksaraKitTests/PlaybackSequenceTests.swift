@@ -154,3 +154,74 @@ private func spin(_ id: String, _ ms: Int = 20_000, _ timestamp: Int = 0, sent: 
   sequence.begin(at: 2_600_000)
   #expect(sequence.change?.sleeve == nil)
 }
+
+@Test func worldZoomHasOneSeamDuringAConfirmedSwap() throws {
+  for backwards in [false, true] {
+    var s = PlaybackSequence()
+    s.accept(try spin("A"), sent: 0, now: 0)
+    s.begin(at: 0, backwards: backwards)
+    func phase(_ t: Micros) throws -> WorldExchange { try #require(WorldExchange(s.change, at: t)) }
+    let start = try phase(0)
+    #expect(start.visibility == 0 && start.departing && start.slide == 0)
+    let mid = try phase(275_000)
+    #expect(mid.visibility == 0.5 && mid.slide == 0 && mid.title == 0)
+    s.accept(try spin("B"), sent: 290_000, now: 300_000)
+    let exit = try phase(884_999)
+    let entry = try phase(885_000)
+    #expect(exit.departing && !entry.departing && abs(exit.slide + entry.slide) < 0.0001)
+    #expect(entry.slide == (backwards ? -1 : 1))
+    #expect(exit.visibility == 1 && entry.visibility == 1)
+    let seated = try phase(1_245_000)
+    #expect(seated.title == 1 && seated.slide == 0 && seated.visibility == 1)
+    #expect(try phase(1_572_500).visibility == 0.5)
+    #expect(WorldExchange(s.change, at: 1_900_000) == nil)
+    #expect(WorldExchange(s.change, at: 40_000, still: true) == nil)
+  }
+}
+
+@Test func worldSlowConfirmationAndExternalHandoff() throws {
+  var s = PlaybackSequence()
+  s.accept(try spin("A"), sent: 0, now: 0)
+  s.begin(at: 0)
+  let held = try #require(WorldExchange(s.change, at: 3_100_000))
+  #expect(held.departing && held.visibility == 1 && held.slide == 0)
+  s.accept(try spin("B"), sent: 3_100_000, now: 3_100_000)
+  #expect(WorldExchange(s.change, at: 3_100_000)?.slide == held.slide)
+  s.accept(try spin("C"), sent: 6_000_000, now: 6_000_000)
+  #expect(WorldExchange(s.change, at: 6_000_000, from: 0.7)?.visibility == 0.7)
+  #expect(WorldExchange(s.change, at: 6_101_000)?.departing == true)
+  s.begin(at: 6_500_000, fromShelf: true)
+  #expect(WorldExchange(s.change, at: 6_600_000) == nil)
+}
+
+@Test func zoomNeverExposesTheEdgeOfTheStage() {
+  let displays: [CGSize] = [
+    .init(width: 1920, height: 1080), .init(width: 320, height: 568),
+    .init(width: 432, height: 932), .init(width: 1240, height: 780),
+    .init(width: 2560, height: 1080), .init(width: 900, height: 900),
+  ]
+  for size in displays {
+    for controls in [false, true] {
+      for step in 0...100 {
+        for slide in [-1.0, -0.3, 0, 0.3, 1] {
+          let f = RecordFraming(
+            size, controls: controls, visibility: Double(step) / 100,
+            slide: slide, exchange: true)
+          for (span, centre, offset) in [
+            (size.width, f.spindle.x, f.offset.width),
+            (size.height, f.spindle.y, f.offset.height),
+          ] {
+            let half = span * f.scale / 2
+            let camera = span / 2 + offset
+            let lo = max(0, centre - f.radius)
+            let hi = min(span, centre + f.radius)
+            if hi > lo {
+              #expect(camera - half <= lo + 0.001)
+              #expect(camera + half >= hi - 0.001)
+            }
+          }
+        }
+      }
+    }
+  }
+}

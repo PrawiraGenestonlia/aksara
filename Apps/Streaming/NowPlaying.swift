@@ -15,6 +15,30 @@ import SwiftUI
     let failure: String?
   }
   var snapshot: Snapshot?
+
+  // The outer player survives .id(song). Retain only the last set, never
+  // the previous lyric score, so an external skip can pull back as well.
+  struct SetFrame {
+    let design: StageDesign
+    let position: Micros
+    let visibility: Double
+  }
+  var lastSet: SetFrame?
+  var leaving: SetFrame?
+  private var started: Micros?
+  func transition(_ change: PlaybackSequence.Change?, fallback: StageDesign) -> SetFrame? {
+    guard let change, change.outgoing != nil else {
+      started = nil
+      leaving = nil
+      return nil
+    }
+    if started != change.began {
+      started = change.began
+      leaving =
+        lastSet ?? SetFrame(design: fallback, position: change.outgoingPosition, visibility: 0)
+    }
+    return leaving
+  }
 }
 struct NowPlaying: View {
   let continuity: CurrentStage
@@ -226,20 +250,37 @@ struct NowPlaying: View {
       // words immediately, including when joining a song halfway through.
       let singing = lyrics.map { !$0.indices(at: t).isEmpty } ?? false
       let landed = min(requested, singing ? min(handoff, loading * 0.32) : handoff)
-      let show = waiting ? 1 : smallText ? 0 : max(quiet, landed)
+      let ordinary = waiting ? 1 : smallText ? 0 : max(quiet, landed)
       let portal = mode == .world && motion && spotify.lyricsEnabled && !reading
-      let style = performance(at: t)
+      let incoming = performance(at: t)
+      let previous = portal ? continuity.transition(swap, fallback: incoming) : nil
+      let zoom = WorldExchange(swap, at: host, from: previous?.visibility ?? 0, still: !portal)
+      let leaving = zoom?.departing == true
+      let style = leaving ? previous?.design ?? incoming : incoming
+      let chrome = !hidden
+      let stageTime = leaving ? (previous?.position ?? t) + (zoom?.elapsed ?? 0) : t
+      let slide =
+        zoom?.slide ?? ((1 - min(exchange.arrival, exchange.placement)) * exchange.direction)
+      let show = zoom.map { leaving ? $0.visibility : max(quiet, $0.visibility) } ?? ordinary
       ZStack {
         if !waiting || portal {
           Stage(
-            score: portal && waiting
+            score: portal && (waiting || leaving)
               ? Score.instrumental
               : following || now == nil
-                ? nil : lyrics ?? (spotify.lyricsEnabled ? Score.instrumental : nil), time: t,
+                ? nil : lyrics ?? (spotify.lyricsEnabled ? Score.instrumental : nil),
+            time: stageTime,
             still: still,
             larger: larger, design: style, controls: !hidden,
             settled: !track.playing || scrub != nil
           )
+          .visualEffect { content, geometry in
+            let frame = RecordFraming(
+              geometry.size, controls: chrome, visibility: show,
+              slide: slide, exchange: zoom != nil)
+            return content.scaleEffect(portal ? frame.scale : 1)
+              .offset(portal ? frame.offset : .zero)
+          }
           .opacity(portal ? 1 : 1 - show)
           .accessibilityHidden(following || show >= 1)
           if following || plain || !spotify.lyricsEnabled {
@@ -248,8 +289,9 @@ struct NowPlaying: View {
         }
         if show > 0 && portal {
           WorldPressing(
-            track: track, colors: StageColors(style: style), position: now ?? 0, visibility: show,
-            exchange: exchange, outgoing: swap?.outgoing, waiting: waiting, controls: !hidden)
+            track: track, colors: StageColors(style: style.forWorld()), position: stageTime,
+            visibility: show,
+            exchange: exchange, waiting: waiting || leaving, controls: !hidden, change: zoom)
         } else if show > 0 {
           RecordWall().opacity(show * (mode == .midnight ? 0.28 : 0.84))
           Instrumental(
@@ -262,6 +304,11 @@ struct NowPlaying: View {
             score: lyrics, time: t, still: !motion, large: larger, active: lyrics.indices(at: t)
           )
           .accessibilityIdentifier("sing-along")
+        }
+      }
+      .onChange(of: host, initial: true) {
+        if portal && !leaving && !waiting {
+          continuity.lastSet = .init(design: incoming, position: t, visibility: show)
         }
       }
     }.ignoresSafeArea()
@@ -296,11 +343,12 @@ struct NowPlaying: View {
               #if os(tvOS)
                 .focusSection()
               #endif
-          }.padding(.horizontal, television ? 70 : wide ? 34 : 10)
+          }.padding(.horizontal, television ? 70 : wide ? 34 : box.size.width < 332 ? 3 : 10)
             .padding(.vertical, television ? 36 : compact ? 4 : 12)
-            .transition(.identity)
+            .transition(motion ? .opacity.combined(with: .offset(y: 8)) : .identity)
         }
       }
+      .animation(motion ? .easeOut(duration: 0.22) : nil, value: hidden)
     }.background(paper.ignoresSafeArea())
       #if !os(tvOS)
         .onChange(of: outputFeed, initial: true) { _, feed in
@@ -600,13 +648,26 @@ struct NowPlaying: View {
     ).accessibilityLabel(label)
   }
 
-  private var viewButton: some View {
+  private func utility(_ icon: String, _ name: String, wide: Bool, roomy: Bool) -> some View {
+    let width: CGFloat = television ? 132 : wide ? 68 : roomy ? 50 : 44
+    return VStack(spacing: television ? 5 : 3) {
+      Image(systemName: icon)
+        .font(.system(size: television ? 29 : 18, weight: .medium))
+        .frame(height: television ? 32 : 21)
+      if roomy {
+        Text(verbatim: name)
+          .font(.system(size: television ? 21 : 11, weight: .medium))
+          .lineLimit(1).minimumScaleFactor(0.92)
+      }
+    }
+    .frame(width: width, height: television ? 78 : 44)
+    .contentTransition(motion ? .opacity : .identity)
+    .contentShape(Capsule())
+  }
+
+  private func viewButton(wide: Bool, roomy: Bool) -> some View {
     Button(action: nextMode) {
-      VStack(spacing: television ? 6 : 3) {
-        Image(systemName: mode.icon)
-        Text(mode.rawValue).font(.system(size: television ? 22 : 11, weight: .semibold))
-      }.frame(width: television ? 156 : 64, height: television ? 76 : 44)
-        .contentTransition(motion ? .opacity : .identity)
+      utility(mode.icon, mode.rawValue, wide: wide, roomy: roomy)
     }
     #if os(tvOS)
       .focused($focus, equals: .view)
@@ -615,7 +676,7 @@ struct NowPlaying: View {
     .accessibilityHint(reading ? "Return to the stage" : "Switch to " + mode.next.rawValue)
     .help(reading ? "Return to " + mode.rawValue : "Switch to " + mode.next.rawValue)
   }
-  private var lyricsButton: some View {
+  private func lyricsButton(wide: Bool, roomy: Bool) -> some View {
     Button {
       if spotify.lyricsEnabled {
         lyricTools = true
@@ -624,31 +685,22 @@ struct NowPlaying: View {
         settings()
       }
     } label: {
-      VStack(spacing: television ? 6 : 3) {
-        Image(systemName: reading ? "quote.bubble.fill" : "quote.bubble")
-        Text("Lyrics").font(.system(size: television ? 22 : 11, weight: .semibold))
-      }
-      .frame(width: television ? 124 : 48, height: television ? 76 : 44)
-      .background(
-        reading ? brass.opacity(0.21) : .clear,
-        in: RoundedRectangle(cornerRadius: television ? 38 : 17))
+      utility(reading ? "quote.bubble.fill" : "quote.bubble", "Lyrics", wide: wide, roomy: roomy)
+        .background(
+          reading ? brass.opacity(0.21) : .clear,
+          in: RoundedRectangle(cornerRadius: television ? 38 : 17))
     }.accessibilityLabel("Lyrics").accessibilityAddTraits(reading ? .isSelected : [])
       .help("Sing along, adjust timing or find another version")
       #if os(tvOS)
         .focused($focus, equals: .lyrics)
       #endif
   }
-  private var expand: some View {
+  private func expand(wide: Bool, roomy: Bool) -> some View {
     Button {
       options = false
       hidden = true
     } label: {
-      #if os(macOS)
-        Label("Hide controls", systemImage: "rectangle.dashed")
-          .font(.system(size: 13, weight: .medium)).frame(minHeight: 44)
-      #else
-        Image(systemName: "rectangle.dashed").frame(width: 44, height: 44)
-      #endif
+      utility("arrow.up.left.and.arrow.down.right", "Focus", wide: wide, roomy: roomy)
     }
     #if os(tvOS)
       .focused($focus, equals: .expand)
@@ -657,10 +709,12 @@ struct NowPlaying: View {
       "Hide controls · Tap the stage to restore")
   }
   private func bar(wide: Bool, roomy: Bool) -> some View {
-    HStack(spacing: wide ? (television ? 24 : 10) : 0) {
-      viewButton
-      lyricsButton
-      Spacer(minLength: 0)
+    let gap: CGFloat = television ? 24 : wide ? 8 : 0
+    return HStack(spacing: gap) {
+      HStack(spacing: gap) {
+        viewButton(wide: wide, roomy: roomy)
+        lyricsButton(wide: wide, roomy: roomy)
+      }.frame(maxWidth: .infinity, alignment: .leading)
       key("backward.end.fill", "Previous", .previous)
         #if os(tvOS)
           .focused($focus, equals: .previous)
@@ -683,21 +737,23 @@ struct NowPlaying: View {
         #if os(tvOS)
           .focused($focus, equals: .next)
         #endif
-      Spacer(minLength: 0)
-      Button {
-        lyricTools = false
-        options = true
-      } label: {
-        Image(systemName: "ellipsis").frame(width: 44, height: 44)
-      }
-      #if os(tvOS)
-        .focused($focus, equals: .more)
-      #endif
-      .accessibilityLabel("Playback options").accessibilityHint("Shuffle, repeat and settings")
-      .help("Playback options")
-      if roomy { expand.padding(.trailing, television ? 128 : wide ? 24 : 0) }
+      HStack(spacing: gap) {
+        Button {
+          lyricTools = false
+          options = true
+        } label: {
+          utility("ellipsis", "More", wide: wide, roomy: roomy)
+        }
+        #if os(tvOS)
+          .focused($focus, equals: .more)
+        #endif
+        .accessibilityLabel("Playback options").accessibilityHint("Shuffle, repeat and settings")
+        .help("Playback options")
+        expand(wide: wide, roomy: roomy)
+      }.frame(maxWidth: .infinity, alignment: .trailing)
     }.font(.system(size: television ? 32 : 18, weight: .medium))
-      .padding(.horizontal, television ? 28 : wide ? 14 : 5).padding(.vertical, television ? 14 : 7)
+      .padding(.horizontal, television ? 28 : wide ? 17 : roomy ? 5 : 0)
+      .padding(.vertical, television ? 14 : wide ? 9 : 7)
       .crystal(Capsule())
   }
   private var offsetText: String {
@@ -775,7 +831,7 @@ struct NowPlaying: View {
               "goforward.10", "Forward ten seconds",
               .seek(min(track.song.duration, (position ?? 0) + 10_000_000)))
           #endif
-          if !roomy { expand }
+
           Spacer(minLength: 0)
           Button {
             options = false
@@ -836,7 +892,7 @@ struct NowPlaying: View {
         bar(wide: wide, roomy: roomy)
       }
     }.frame(maxWidth: television ? 1220 : 660)
-      .animation(motion ? .easeInOut(duration: 0.2) : nil, value: options)
+      .animation(motion ? .smooth(duration: 0.27) : nil, value: options)
   }
   #if os(tvOS)
     private var focusHint: String {

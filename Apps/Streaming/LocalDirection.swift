@@ -64,10 +64,10 @@ actor LocalDirection {
     [0, 5], [8, 1], [4, 1], [5, 2], [4, 0], [7, 3], [6, 8], [2, 7], [1, 6],
   ]
 
-  // These are the 9 fixed mood descriptions and 58 eligible scene captions.
+  // These are the 9 fixed mood descriptions and 65 scene captions.
   // The app only needs to encode the listener's phrases at runtime.
   private static var labels: [String] {
-    images + ScenePair.all.map { $0.world.automatic ? $0.description : "" }
+    images + ScenePair.all.map(\.description)
   }
   private struct Index: Codable {
     let version: String
@@ -213,7 +213,7 @@ actor LocalDirection {
       tags[cue.text] = values[i]
     }
     // Keep the compact multilingual pass local. Where the encoder has no
-    // vocabulary, compare inferred images with the same 60 scene captions.
+    // vocabulary, compare inferred images with the same 65 scene captions.
     var concepts = [String: LyricContext.Reading]()
 
     var weights = score.reading.themes.mapValues { $0 * 0.48 }
@@ -309,7 +309,9 @@ actor LocalDirection {
       // in a refrain gets priority unless the emotional direction conflicts.
       let weight = min(1, hits / max(1, sqrt(Double(n)) * 0.46))
       for (rank, id) in ScenePair.settings(image).enumerated() {
-        setting[id] = min(2.5, setting[id] + weight * (rank == 0 ? 2.06 : 1.27 / Double(rank)))
+        let recurring = hits >= 2 && rank == 0
+        setting[id] = min(
+          3.4, setting[id] + weight * (recurring ? 3.35 : rank == 0 ? 2.06 : 1.27 / Double(rank)))
       }
     }
     let result = ArtReading(

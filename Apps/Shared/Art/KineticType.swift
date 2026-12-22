@@ -279,6 +279,35 @@ struct KineticType: SurfaceBridge {
     return diffuse
   }
 
+  #if os(macOS)
+    // Reuse this view's pipeline and glyph cache on an IOSurface, with no
+    // window, screen capture, second display link or access to player chrome.
+    private var filmPass: MTLRenderPassDescriptor?
+    private var filmed = false
+
+    func render(_ sample: KineticType, into texture: MTLTexture) -> Bool {
+      let size = CGSize(width: texture.width, height: texture.height)
+      if bounds.size != size {
+        autoResizeDrawable = false
+        setFrameSize(size)
+        drawableSize = size
+      }
+      let pass = MTLRenderPassDescriptor()
+      pass.colorAttachments[0].texture = texture
+      pass.colorAttachments[0].loadAction = sample.mode == .world ? .clear : .load
+      pass.colorAttachments[0].storeAction = .store
+      filmPass = pass
+      state = sample
+      filmed = false
+      defer {
+        filmPass = nil
+        state = nil
+      }
+      draw(bounds)
+      return filmed
+    }
+  #endif
+
   override func draw(_ rect: CGRect) {
     guard let s = state, bounds.width > 1, bounds.height > 1 else { return }
     guard let gpu = Self.engine else {
@@ -361,9 +390,14 @@ struct KineticType: SurfaceBridge {
         }
       }
     }
-    guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
-      let command = gpu.queue.makeCommandBuffer()
-    else { return }
+    #if os(macOS)
+      guard let pass = filmPass ?? currentRenderPassDescriptor else { return }
+      let drawable = filmPass == nil ? currentDrawable : nil
+      guard filmPass != nil || drawable != nil else { return }
+    #else
+      guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable else { return }
+    #endif
+    guard let command = gpu.queue.makeCommandBuffer() else { return }
     command.label = "Aksara • type"
     let unit = min(bounds.width, bounds.height)
     let viewport = V(
@@ -389,7 +423,7 @@ struct KineticType: SurfaceBridge {
       // Carry the Gallery's key light into signs, water and atmospheric scatter.
       let key = pigment(s.colors.flame)
       u.accent =
-        0.22 * highlights[[2, 0, 1, 4, 3, 5, 3, 0, 1, 2][s.world.group]] + 0.58 * key + 0.20
+        0.22 * highlights[[2, 0, 1, 4, 3, 5, 3, 0, 1, 2, 4][s.world.group]] + 0.58 * key + 0.20
         * u.accent
       if s.colors.daylight { u.light = 0.55 * u.light + 0.45 * u.paint }
     }
@@ -454,8 +488,9 @@ struct KineticType: SurfaceBridge {
     // source. The environment samples it at the wall, the mirror ray and the ground.
     var output = pass
     if inWorld {
-      let w = drawable.texture.width
-      let h = drawable.texture.height
+      guard let surface = pass.colorAttachments[0].texture else { return }
+      let w = surface.width
+      let h = surface.height
       if projection?.width != w || projection?.height != h {
         let desc = MTLTextureDescriptor.texture2DDescriptor(
           pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
@@ -597,7 +632,17 @@ struct KineticType: SurfaceBridge {
       }
       submitted = true
     #endif
-    #if os(tvOS) && !targetEnvironment(simulator)
+    #if os(macOS)
+      if let drawable {
+        command.present(drawable)
+      } else {
+        command.commit()
+        // The encoder must not consume the pixel buffer until rendering finishes.
+        command.waitUntilCompleted()
+        filmed = command.status == .completed && (s.active == nil || current != nil)
+        return
+      }
+    #elseif os(tvOS) && !targetEnvironment(simulator)
       // SwiftUI and the ink layer finish at different times. Keep consecutive
       // drawable presentations at least two display ticks apart on a 60 Hz TV.
       command.present(drawable, afterMinimumDuration: 1.0 / 30.0)

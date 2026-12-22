@@ -10,7 +10,7 @@ import SwiftUI
       "[00:00.00]The streets are silver\n[00:05.00]月光落在海面上\n[00:10.00]The quiet of an empty street in the middle of September\n[00:14.00]遠方  月光落在海面上",
       duration: 19_000_000)
     let all = Edition.allCases
-    precondition(all.count >= 50 && Set(all.map(\.plate.name)).count == all.count)
+    precondition(all.count == 65 && Set(all.map(\.plate.name)).count == all.count)
     var book = SceneBook()
     book.rate(.sea, favorite: true)
     book.rate(.aurora, favorite: true)
@@ -65,13 +65,13 @@ import SwiftUI
       history.append(style.edition.rawValue)
     }
     print("Varied timing, imagery and cover contrast reached", varied.count, "scenes.")
-    precondition(varied.count == all.count)
+    precondition(varied == Set(ScenePair.all.filter { $0.world.automatic }.map(\.gallery)))
     var stills = Set<Data>()
     var html = ""
     for scene in all {
       let id = scene.rawValue
       let index = String(format: "%02d", id)
-      let style = StageDesign(seed: id)
+      let style = StageDesign(pair: .primary(scene))
       // Isolate the art from text transitions, grain, breath and view animations.
       let frames = try [1.5, 5.4].map { time -> Data in
         let field = ChromaticField(
@@ -83,7 +83,8 @@ import SwiftUI
       }
       precondition(frames[0] != frames[1], "Static background " + scene.plate.name)
       precondition(stills.insert(frames[0]).inserted, "Duplicate background " + scene.plate.name)
-      if id % 6 == 0 { html += "<h2>" + Edition.groups[scene.group] + "</h2>" }
+      if id == 54 { html += "<h2>New prints</h2>" }
+      if id < 54 && id % 6 == 0 { html += "<h2>" + Edition.groups[scene.group] + "</h2>" }
       html +=
         "<button><img src='\(index).jpg' alt=''><span>\(String(format:"%02d",id+1)) &nbsp; \(scene.plate.name)</span></button>\n"
       var prior: Data?

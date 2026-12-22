@@ -1,7 +1,7 @@
 import AksaraKit
 import SwiftUI
 
-/// Optional on-device material adjustments. The 54 scenes work independently of model availability.
+/// Optional on-device material adjustments. The 65 scenes work independently of model availability.
 struct Direction: Sendable {
   let hue, energy, lobes, geometry, type: Int
   init(_ values: [Int]) {
@@ -89,7 +89,13 @@ struct StageDesign: Sendable {
   // after reveal may direct the words without changing the visible colours.
   private(set) var usesAnalyzedPalette = false
   var pair: ScenePair
-  var edition: Edition { pair.gallery }
+  private var onLocation = false
+  var edition: Edition { onLocation ? pair.worldPrint : pair.gallery }
+  func forWorld() -> Self {
+    var copy = self
+    copy.onLocation = true
+    return copy
+  }
   mutating func interpret(_ reading: ArtReading) {
     analysis = reading
     guard !reading.hues.isEmpty else { return }
@@ -126,11 +132,12 @@ struct StageDesign: Sendable {
   init(seed: Int) {
     self.seed = seed
     let choice = Edition.allCases[seed % Edition.allCases.count]
-    pair = .primary(choice)
+    let provisional = ScenePair.primary(choice)
+    pair = provisional.world.automatic ? provisional : .primary(.tower)
     direction = Direction([seed % 360, 45, 5 + seed % 7, seed % 6, seed % 4])
   }
   init(pair: ScenePair) {
-    self.init(seed: pair.gallery.rawValue)
+    self.init(seed: pair.worldPrint.rawValue)
     self.pair = pair
   }
   init(song: Recording) {
@@ -152,12 +159,18 @@ struct StageDesign: Sendable {
     if let analysis { pace = 0.65 * pace + 0.35 * analysis.energy }
     var best = -Double.infinity
     let pool = book.pool
-    let candidates = pool.count > 1 ? pool.subtracting([skip ?? -1]) : pool
+    let cues = analysis?.setting ?? []
+    // Distress and horror need explicit evidence. Never pick these from
+    // sentiment, cover colour or the seeded tie-breaker alone.
+    let eligible = ScenePair.all.filter {
+      $0.world.automatic || (!book.active.isEmpty && pool.count == 1)
+        || (cues.indices.contains($0.id) && cues[$0.id] >= 2)
+    }
+    let permitted = pool.intersection(eligible.map { $0.gallery.rawValue })
+    let candidates = permitted.count > 1 ? permitted.subtracting([skip ?? -1]) : permitted
     let avoid = recent.suffix(max(0, candidates.count - 1))
     let fresh = candidates.subtracting(avoid)
-    let available = ScenePair.all.filter {
-      $0.world.automatic && fresh.contains($0.gallery.rawValue)
-    }
+    let available = eligible.filter { fresh.contains($0.gallery.rawValue) }
     let polarity = analysis?.sentiment ?? 0
     let compatible = available.filter { match in
       if polarity < -0.27 { return match.valence <= 0.10 }
@@ -181,12 +194,13 @@ struct StageDesign: Sendable {
       let mismatch = abs(plate.pace - pace)
       let repeatCost =
         avoid.contains(item.rawValue)
-        ? 4.0 : (recent.suffix(2).contains { $0 / 6 == item.group } ? 0.42 : 0)
+        ? 4.0
+        : (recent.suffix(2).contains { Edition(rawValue: $0)?.group == item.group } ? 0.42 : 0)
       let learned =
         book.votes[item.rawValue, default: 0] * 0.29
         + (book.favorites.contains(item.rawValue) ? 0.14 : 0)
       let insight = analysis.map(match.affinity) ?? 0
-      let variation = analysis == nil ? 0.82 : 0.36
+      let variation = analysis == nil ? 0.65 : 0.18
       let score =
         insight + (analysis == nil ? affinity : affinity * 0.54) + learned + variation * random
         - mismatch * 1.18 - repeatCost

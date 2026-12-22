@@ -80,7 +80,7 @@ public enum LyricContext {
   public enum Setting: String, CaseIterable, Sendable {
     case railway, rain, harbour, coast, moon, flowers, skyline, lanterns, dancing, theatre,
       stage, mountains, forest, winter, flight, photograph, room, waves, desert, fireflies, stars,
-      dawn
+      dawn, cinema, sanctuary, orchard, motorway, fireworks, dystopia, undead
     fileprivate var examples: String {
       switch self {
       case .railway:
@@ -108,6 +108,14 @@ public enum LyricContext {
       case .desert: "desert|dunes|gurun|沙漠|沙丘|荒漠|砂漠|사막"
       case .fireflies: "firefly|fireflies|螢火|萤火|蛍の|반딧불"
       case .stars: "stars|starlight|galaxy|bintang|星辰|星空|星星|星光|星座|銀河|银河|星河|별빛"
+      case .dystopia: "dystopia|dystopian|wasteland|末日废墟|末日廢墟"
+      case .undead: "zombie|zombies|undead|丧尸|喪屍|ゾンビ"
+      case .cinema: "cinema|movie|movies|film|projector|rewind|bioskop|pellicule|电影|電影|映画|영화"
+      case .sanctuary:
+        "cathedral|chapel|hymn|prayer|pray|church|hallelujah|doa|gereja|教堂|祈祷|祈禱|祈り|기도"
+      case .orchard: "orchard|harvest|vineyard|apples|peaches|panen|kebun|果园|果園|果樹園|收获|收穫|과수원"
+      case .motorway: "motorway|highway|freeway|autobahn|speedway|headlights|高速公路|公路|高速道路|고속도로"
+      case .fireworks: "fireworks|firework|firecrackers|confetti|kembang api|煙花|烟花|花火|불꽃놀이"
       case .dawn: "sunset|sunrise|horizon|dawn|senja|fajar|夕陽|夕阳|日落|天亮|黎明|清晨|日出|朝日|노을"
       }
     }

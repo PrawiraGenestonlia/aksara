@@ -3013,10 +3013,191 @@ static float3 mountainPass(float2 uv,float2 sky,float2 q,float t,float seed,int 
 // of a stroke. Only the final glyph sample needs the full panel resolution.
 struct LitStage { float3 room; float3 ink; float2 page; };
 
+// The final five locations have their own optical systems. They share no
+// camera or geometry changes with the original sixty projections.
+namespace Lantern {
+using namespace Room;
+
+static float3 projector(float2 uv, float2 p, float t, float pulse) {
+    float3 amber=float3(1.,.52,.21);
+    float gate=1.-smoothstep(.385,.391,abs(p.y+.018)+.046*p.x*p.x);
+    float y=p.y+.018+.022*p.x*p.x;
+    float lamp=glow(p-float2(.32,-.24),.34);
+    float f=.24+.18*noise(p*1.9+float2(.036*t,0))+.039*pulse;
+    float3 c=float3(.04,.018,.026)+gate*(f*float3(.78,.33,.14)+.24*lamp*amber);
+    // Silvered screen, illuminated from a moving booth behind the viewer.
+    float2 beam=p-float2(-.46+.021*sin(t*.31),-.53);
+    float ray=beam.x/max(.01,beam.y);
+    c+=amber*(.25+.043*noise(float2(ray*85.,t*.28)))*exp(-abs(ray-.94)*1.9)
+        *saturate(1.-beam.y)*smoothstep(0.,.038,beam.y);
+    float d=abs(y);
+    float sprocket=box(float2(fract(uv.x*22.-t*.43)-.5,(d-.439)*14.),float2(.246,.17));
+    c+=amber*(.39*sprocket+.25*exp(-390.*abs(d-.40))+.06*lamp);
+    c+=float3(1.,.53,.22)*(.24*stars(p+float2(t*.011,.044*t),32.,21.)+.12*lamp);
+    c+=float3(.96,.17,.019)*(.58+.32*cos(t*.57))*exp(-19.*uv.x);
+    return c;
+}
+
+static float3 chapel(float2 p, float t) {
+    float3 blue=float3(.16,.31,.95), gold=float3(1.,.59,.22);
+    float2 q=p-float2(0.,-.222);
+    float r=length(q), a=atan2(q.y,q.x);
+    float rosette=abs(cos(8.*a));
+    float tracery=abs(fract(r*21.+.16*rosette)-.5);
+    float3 glass=mix(blue,float3(.91,.19,.37),.5+.5*cos(12.*a+31.*r));
+    float3 c=float3(.026,.037,.095)+blue*glow(q,.29)*.26;
+    c+=disk(q,.19)*glass*(.94-.57*smoothstep(.3,.43,tracery))*(.24+.65*rosette);
+    c+=gold*(.64*exp(-620.*abs(r-.189))+.97*glow(q,.036));
+    float x=abs(p.x);
+    for(int i=0;i<4;i++){
+        float z=1.+float(i)*.57;
+        float2 wall=float2(x,.15-p.y)/z;
+        float D=length(float2(wall.x+.19,max(0.,wall.y-.32)))-.532;
+        float rib=abs(D);
+        c*=1.-.75*(1.-smoothstep(.012,.025,rib));
+        c+=gold*.59*exp(-490.*abs(D+.014));
+        c+=blue*.35*exp(-190.*abs(D-.022));
+    }
+    float shafts=noise(float2(59.*(p.x+.46*p.y),.1*t));
+    c+=mix(blue,gold,.42+.22*sin(17.*p.x))*(.06+.19*shafts)*saturate(.8-p.y);
+    return c;
+}
+
+static float3 orchard(float2 p, float t, float seed) {
+    float2 q=p-float2(-.235,.026);
+    float3 sun=float3(1.,.52,.175);
+    float3 c=mix(float3(.15,.25,.34),float3(.97,.52,.24),smoothstep(-.6,.14,p.y));
+    c+=sun*(glow(q,.24)*.48+disk(q,.062));
+    c+=float3(.27,.18,.13)*cloud(p*float2(2.1,6.)+float2(t*.009,seed));
+    for(int i=0;i<4;i++){
+        float z=float(i);
+        float x=p.x+.007*t*(.2+z);
+        float ridge=.078+.069*z+.034*cos(7.*x+z*3.)+.026*noise(float2(13.*x,z));
+        float3 field=mix(float3(.6,.38,.21),float3(.037,.105,.079),z*.314);
+        c=mix(c,field,smoothstep(ridge-.002,ridge+.002,p.y));
+        float n=14.-3.1*z;
+        float index=floor(x*n);
+        float key=rand2(float2(index,z)+seed);
+        float2 tree=float2(fract(x*n)-.5,(p.y-ridge)*n);
+        tree.x+=.07*sin(t*.81+key*23.)*min(.85,abs(tree.y));
+        float3 pine=field*float3(.49,.71,.63);
+        float foliage=length(tree*float2(.86,1.)+float2(0.,.45))-.21-.095*key
+                      -.13*noise(tree*11.+key);
+        float limb=box(tree+float2(0.,.2),float2(.026,.27));
+        c=mix(c,pine,max(limb,1.-smoothstep(-.018,.012,foliage)));
+        c+=sun*.22*exp(-abs(foliage)*25.)*saturate(-tree.y);
+    }
+    float2 mote=p*6.+float2(-.24*t,.21*t);
+    float id=rand2(floor(mote));
+    c+=sun*(.61*disk(rot(fract(mote)-.5,t+id*41.)*float2(.77,2.),.034)*step(.77,id));
+    return c*(1.-.51*glow(p,.45));
+}
+
+static float3 express(float2 p, float t, float seed) {
+    float3 cyan=float3(.13,.77,1.),red=float3(1.,.096,.054);
+    float3 c=float3(.033,.047,.097)+.43*float3(.29,.2,.43)*glow(p,.33);
+    float side=step(0.,p.x);
+    float3 light=mix(cyan,red,side);
+    float x=abs(p.x), y=p.y-.136;
+    float b=.035+.239*rand2(float2(floor(p.x*27.),seed));
+    float w=rand2(floor(float2(p.x*144.,p.y*99.)));
+    if(y<0. && -y<b && x>.168){
+        c*=.38;
+        c+=light*step(.87,w)*.59*box(fract(p*float2(144.,99.))-.5,float2(.33,.19));
+    }
+    if(y>0.){
+        float depth=.047/(y+.003);
+        float lane=(p.x-.036*cos(t*.24+depth)) / (y+.003);
+        float d=abs(lane);
+        c=float3(.024,.025,.053)+.024*noise(float2(95.*lane,depth*19.));
+        c+=light*(.29+.21*noise(float2(185.*lane,depth*51.+t)))*exp(-2.*abs(d-1.47));
+        c+=float3(.61,.63,.68)*step(.58,fract(depth*3.-t*1.1))*exp(-68.*abs(d-1.05));
+        c+=light*(exp(-35.*abs(d-2.31))+.68*exp(-26.*abs(d-1.62)));
+        c+=light*exp(-28.*abs(d-1.82))*smoothstep(.14,.42,fract(depth*1.8-t*.37));
+    }
+    for(int i=0;i<6;i++){
+        float z=fract(float(i)/6.+t*.081);
+        float k=.037+z*z*.98;
+        float2 base=float2(1.4*k,.49*k);
+        float2 top=base-float2(0.,1.17*k);
+        float2 head=top-float2(.286*k,.053*k);
+        float2 v=float2(x,y);
+        c*=1.-.86*rod(v,base,top,k*.014);
+        c+=light*(rod(v,top,head,k*.018)+glow(v-head,.079*k))*smoothstep(.04,.32,z);
+    }
+    return c+float3(.77,.61,.79)*glow(float2(p.x,y),.083);
+}
+
+static float3 display(float2 p, float t, float seed, float pulse) {
+    float3 c=float3(.036,.021,.104)+float3(.21,.056,.17)*smoothstep(-.14,.276,p.y);
+    for(int i=0;i<4;i++){
+        float stamp=t*.217+float(i)*.25;
+        float k=fract(stamp);
+        float a=rand2(float2(floor(stamp)+seed,float(i)));
+        float2 center=float2((float(i%2)*2.-1.)*(.15+.43*a),-.23+.25*a);
+        float2 q=p-center;
+        q.y-=.27*k*k;
+        float r=length(q), angle=atan2(q.y,q.x);
+        float ray=angle*12.7324;
+        float brightness=rand2(float2(floor(ray),a));
+        float len=(.17+.17*brightness)*(1.-exp(-5.*k));
+        float particle=exp(-abs(r-len)*297.);
+        float trail=exp(-abs(r-len)*23.)*step(r,len);
+        float spoke=exp(-abs(fract(ray)-.5)*13.);
+        float3 tint=mix(float3(1.,.19,.21),float3(1.,.74,.27),a);
+        if(i==2)tint=float3(.21,.76,.94);
+        c+=tint*(1.-smoothstep(.29,.96,k))*(spoke*(2.7*particle+trail)+
+            glow(q,.028)*exp(-k*11.)+glow(q,.22)*.11)*(1.+pulse*.22);
+    }
+    float roof=.29-.09*rand2(float2(floor(p.x*41.),seed));
+    if(p.y>roof)c=float3(.018,.013,.047)+step(.89,rand2(floor(p*float2(146.,194.))))*
+        float3(.36,.21,.093);
+    return c;
+}
+
+static LitStage light(Room::Frame v, constant Room::Scene& s, texture2d<half> writing,
+                      texture2d<half> haze, int id) {
+    float2 uv=v.uv;
+    float aspect=max(.85,s.screen.x/s.screen.y);
+    float t=s.clock.x, seed=s.clock.z, pulse=saturate(s.cue.x);
+    float2 p=(uv-.5)*float2(aspect,1.);
+    float2 page=uv;
+    float3 c;
+    float3 ink=float3(1.);
+    float edge=id==61?.247:.282;
+    bool reflection=(id==61 || id==64) && p.y>edge;
+    float2 q=p;
+    if(reflection){
+        q.y=edge-(p.y-edge)*2.56;
+        q.x+=.058*(noise(float2(p.x*23.,p.y*342.-t*1.52))-.5);
+    }
+    switch(id){
+        case 60: c=projector(uv,p,t,pulse); page.y+=.022*p.x*p.x;
+                 ink=float3(1.16,1.06,.85); break;
+        case 61: c=chapel(q,t); ink=float3(1.03,1.08,1.17); break;
+        case 62: c=orchard(p,t,seed); ink=float3(1.16,1.09,.95); break;
+        case 63: c=express(p,t,seed); page.y-=p.x*.039; break;
+        default: c=display(q,t,seed,pulse); ink=float3(1.12,1.,.97); break;
+    }
+    if(reflection){
+        float2 mirror=q/float2(aspect,1.)+.5;
+        float shine=float(writing.sample(sampleInk,mirror).a);
+        c=(c+.46*shine*ink)*(.37+.28*noise(float2(p.y*250.,t)))+float3(.012,.01,.028);
+    }
+    float bloom=float(haze.sample(sampleInk,page).r)*s.cue.y;
+    float shade=float(writing.sample(sampleInk,page-float2(.002,.007)).a);
+    c*=1.-.53*shade;
+    c+=ink*bloom*(id==62?.055:.29);
+    c*=.91+.11*s.clock.w-.61*dot(uv-.5,uv-.5);
+    return {saturate(c),ink,page};
+}
+}
+
 static LitStage illuminate(Room::Frame v, constant Room::Scene& s,
                           texture2d<half> writing, texture2d<half> haze){
     using namespace Room;
     int id=int(s.clock.y),family=id/6;
+    if(id>=60) return Lantern::light(v,s,writing,haze,id);
     float seed=s.clock.z+float(id)*3.7;
     float t=s.clock.x;
     float aspect=s.screen.x/s.screen.y;

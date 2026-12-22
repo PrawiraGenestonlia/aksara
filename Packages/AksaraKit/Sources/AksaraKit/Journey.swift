@@ -197,11 +197,11 @@ public struct LyricWorld: RawRepresentable, Hashable, CaseIterable, Sendable, Id
   public var icon: String { Self.icons[group] }
   public static let groups = [
     "Coasts", "Streets", "Gardens", "Live", "Orbit", "Desert", "Alpine", "Deep sea", "Windows",
-    "Sky",
+    "Sky", "Light",
   ]
   static let icons = [
     "water.waves", "building.2.fill", "leaf.fill", "music.note", "moon.stars.fill", "sun.haze.fill",
-    "mountain.2.fill", "fish.fill", "window.vertical.closed", "cloud.fill",
+    "mountain.2.fill", "fish.fill", "window.vertical.closed", "cloud.fill", "sparkles",
   ]
   static let names = [
     "Afterglow Beach", "Midnight Harbour", "Palm Cove", "Lighthouse Bay", "The Jetty",
@@ -215,12 +215,14 @@ public struct LyricWorld: RawRepresentable, Hashable, CaseIterable, Sendable, Id
     "Sea Nettles", "Whale Passage", "Kelp Forest", "Sunken Temple", "Abyssal Light", "Rainy Loft",
     "Café at Dusk", "Night Express", "Glasshouse", "Motel Blinds", "Red Eye", "Balloon Valley",
     "Kite Festival", "Vapour Trails", "The Migration", "Floating Islands", "Thunderhead",
+    "Last Reel", "Tidal Cathedral", "Orchard at Dawn", "Midnight Motorway",
+    "Fireworks over the Bay",
   ]
   public init?(rawValue: Int) {
     guard Self.names.indices.contains(rawValue) else { return nil }
     self.rawValue = rawValue
   }
   public static let allCases = names.indices.compactMap { LyricWorld(rawValue: $0) }
-  // The distressed city and undead scenes require an explicit pin.
+  // The distressed city and undead scenes require explicit lyrical evidence or a pin.
   public var automatic: Bool { rawValue != 8 && rawValue != 23 }
 }

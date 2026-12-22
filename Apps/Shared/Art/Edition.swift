@@ -58,6 +58,17 @@ enum Edition: Int, CaseIterable, Sendable {
   case fire
   case cloud
   case tide
+  case fault
+  case staticPrint
+  case sonar
+  case ribbons
+  case sink
+  case levity
+  case emulsion
+  case lancet
+  case harvest
+  case velocity
+  case jubilee
   struct Plate: Sendable {
     let name: String
     let mood: SongReading.Mood
@@ -130,9 +141,32 @@ enum Edition: Int, CaseIterable, Sendable {
     Plate("Embers", .force, 0.67, [0x1c080f, 0x7e1332, 0xfc4d2d, 0xffd062], .right),
     Plate("Apricot Sky", .warmth, 0.29, [0xe8c7c5, 0xcb8685, 0xf99e62, 0x533962], .column),
     Plate("Undertow", .longing, 0.33, [0x091421, 0x25416c, 0x7296bd, 0xf2b978], .verse),
+    Plate("Fault Line", .force, 0.78, [0x1b1116, 0x622427, 0xf84934, 0xf6c299], .right),
+    Plate("Dead Air", .force, 0.84, [0x0d121e, 0x293849, 0xe07141, 0xd5f8f5], .column),
+    Plate("Echolocation", .water, 0.24, [0x051629, 0x164567, 0x4ed5de, 0xaceaff], .right),
+    Plate("Sea Silk", .water, 0.32, [0x061e26, 0x126456, 0x9fce53, 0xe4df87], .stack),
+    Plate("Blue Hole", .longing, 0.19, [0x070919, 0x1c234e, 0x524cc3, 0x82d9ff], .left),
+    Plate("Weightless", .quiet, 0.21, [0xe3dbce, 0xa595ad, 0x595c86, 0x78463d], .verse),
+    Plate("Film Burn", .longing, 0.28, [0x211112, 0x81372f, 0xff9c54, 0xffdca3], .left),
+    Plate("Rose Window", .quiet, 0.22, [0x070f28, 0x3b3287, 0xd6689a, 0xffb849], .stack),
+    Plate("First Harvest", .earth, 0.37, [0xecd6ac, 0xb77940, 0x875834, 0x485336], .right),
+    Plate("Overdrive", .city, 0.83, [0x080e19, 0x203a6a, 0xf53b34, 0x5fd2eb], .line),
+    Plate("Starburst", .warmth, 0.7, [0x230f2a, 0x703166, 0xff7265, 0xffcd63], .verse),
   ]
   var plate: Plate { Self.plates[rawValue] }
-  var group: Int { rawValue / 6 }
+  var group: Int {
+    // New plates belong to existing semantic families in the on-device model.
+    switch self {
+    case .fault: 2
+    case .staticPrint, .velocity, .jubilee: 7
+    case .sonar: 6
+    case .ribbons, .harvest: 4
+    case .sink, .lancet: 5
+    case .levity: 1
+    case .emulsion: 3
+    default: rawValue / 6
+    }
+  }
   static let groups = [
     "Celestial", "Landscapes", "Architecture", "Prints", "Botanical", "Optics", "Linework",
     "Kinetic", "Weather",

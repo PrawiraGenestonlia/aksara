@@ -67,12 +67,12 @@ import SwiftUI
         let pair = ScenePair.all[place.rawValue]
         let d = Typesetter(
           cue: score.cues[0], plan: plan, section: .verse, extent: CGSize(width: w, height: h),
-          large: false, controls: false, mode: .world, seed: 23, edition: pair.gallery,
+          large: false, controls: false, mode: .world, seed: 23, edition: pair.worldPrint,
           place: place.rawValue)
         let phrase = PrintedPhrase(d, device: device)!
         let cmd = queue.makeCommandBuffer()!
         let en = target(text, cmd)
-        let palette = StageColors(style: StageDesign(pair: pair))
+        let palette = StageColors(style: StageDesign(pair: pair).forWorld())
         func pigment(_ color: Color) -> V {
           let value = color.resolve(in: EnvironmentValues())
           return V(value.red, value.green, value.blue, 1)
@@ -158,7 +158,8 @@ import SwiftUI
     }
     print("Maximum mean channel drift across Worlds", peakDrift, "out of 255")
     print(
-      "Paired Metal draws", timings.count, "median ms", timings.sorted()[30], "max ms",
+      "Paired Metal draws", timings.count, "median ms", timings.sorted()[timings.count / 2],
+      "max ms",
       timings.max()!)
   }
 }

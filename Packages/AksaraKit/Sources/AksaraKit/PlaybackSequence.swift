@@ -180,3 +180,77 @@ public struct RecordMotion: Sendable {
     visibility = 1 - ease(time - 460_000, 310_000)
   }
 }
+
+/// Choreography for one physical record viewed through its centre. Elapsed
+/// time is shared across the view replacement when Spotify confirms a skip.
+public struct WorldExchange: Sendable {
+  public let departing: Bool
+  public let visibility, slide, title: Double
+  public let elapsed: Micros
+
+  public init?(
+    _ change: PlaybackSequence.Change?, at now: Micros, from initial: Double = 0,
+    still: Bool = false
+  ) {
+    guard let change, change.outgoing != nil, !still else { return nil }
+    let age = max(0, now - change.began)
+    let travel = max(550_000, (change.confirmed ?? now) - change.began)
+    let delta = age - travel
+    guard delta < 1_350_000 else { return nil }
+    elapsed = age
+    func ease(_ at: Micros, _ length: Double) -> Double {
+      let u = min(1, max(0, Double(at) / length))
+      return u * u * (3 - 2 * u)
+    }
+    let sign = change.backwards ? -1.0 : 1.0
+    // Hold the old pressing at rest during a slow lookup. Swap environments
+    // at the centre crossing, while both labels are covered.
+    departing = delta < 335_000
+    if departing {
+      visibility = initial + (1 - initial) * ease(age, 550_000)
+      slide = -sign * pow(max(0, Double(delta) / 335_000), 1.68)
+      title = 0
+    } else {
+      visibility = 1 - ease(delta - 695_000, 655_000)
+      slide = sign * pow(max(0, Double(695_000 - delta) / 360_000), 1.68)
+      title = ease(delta - 514_000, 181_000)
+    }
+  }
+}
+
+/// Single camera shared by the live Metal picture and the vinyl aperture.
+public struct RecordFraming: Sendable {
+  public let wide: Bool
+  public let d, x, y, radius, scale: CGFloat
+  public let spindle: CGPoint
+  public let offset: CGSize
+
+  public init(_ size: CGSize, controls: Bool, visibility: Double, slide: Double, exchange: Bool) {
+    let w = size.width
+    let h = size.height
+    wide = w > h * 1.14
+    d = min(w * (wide ? 0.43 : 0.75), h * (wide ? controls ? 0.51 : 0.67 : 0.345))
+    x = w * (wide ? 0.30 : 0.5)
+    y = h * (wide ? controls ? 0.46 : 0.5 : controls ? 0.39 : 0.405)
+    let reveal = 1 - visibility
+    radius = d * 0.5 + hypot(w, h) * 0.74 * reveal * reveal
+    spindle = CGPoint(
+      x: x + (w / 2 - x) * reveal + slide * d * (exchange ? 0.54 : 0.91),
+      y: y + (h / 2 - y) * reveal - d * 0.075 * sin(.pi * abs(slide)))
+    // Scale the set with the aperture. The horizon remains level and the
+    // centre of the picture lands on the spindle even in portrait.
+    let fit = min(1, 2 * radius / max(1, min(w, h)))
+    scale = 1 - (1 - fit) * visibility
+    // Where a large circle still meets the screen edge, keep that
+    // edge covered. Only pan as far as the lacquer can conceal.
+    let aperture = radius
+    let zoom = scale
+    func pan(_ centre: CGFloat, _ length: CGFloat) -> CGFloat {
+      let half = zoom * length / 2
+      let lower = min(length, centre + aperture) - half
+      let upper = max(0, centre - aperture) + half
+      return min(upper, max(lower, centre)) - length / 2
+    }
+    offset = CGSize(width: pan(spindle.x, w), height: pan(spindle.y, h))
+  }
+}

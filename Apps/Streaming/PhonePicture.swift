@@ -1,64 +1,84 @@
-#if os(iOS)
+#if !os(tvOS)
   import AksaraKit
   import AVKit
   import SwiftUI
 
   /// The video source stays mounted across skips. It sits behind the player
   /// so that PiP never captures the controls, the shelf or a sign-in sheet.
-  struct PictureSource: UIViewRepresentable {
-    let controller: PhonePicture
-
-    class Source: UIView {
-      override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
-    }
-
-    func makeUIView(context: Context) -> Source {
-      let source = Source()
-      source.isUserInteractionEnabled = false
-      controller.layer = source.layer as? AVSampleBufferDisplayLayer
-      return source
-    }
-
-    func updateUIView(_ source: Source, context: Context) {}
-  }
-
-  #if DEBUG && targetEnvironment(simulator)
-    /// Exercise the exact video buffers even on simulators without a PiP host.
-    struct PictureProof: UIViewRepresentable {
-      let spotify: SpotifySession
-      final class Sample: PictureSource.Source {
-        var loop: Task<Void, Never>?
-      }
-      func makeUIView(context: Context) -> Sample {
-        let view = Sample()
-        let picture = PhonePicture()
-        view.loop = Task { [weak view] in
-          while let layer = view?.layer as? AVSampleBufferDisplayLayer, !Task.isCancelled {
-            if layer.sampleBufferRenderer.isReadyForMoreMediaData,
-              let frame = picture.frame(for: spotify)
-            {
-              layer.sampleBufferRenderer.enqueue(frame)
-            }
-            do { try await Task.sleep(for: .milliseconds(83)) } catch { return }
-          }
-        }
+  #if os(macOS)
+    struct PictureSource: NSViewRepresentable {
+      let controller: PhonePicture
+      func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        let video = AVSampleBufferDisplayLayer()
+        video.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        view.layer?.addSublayer(video)
+        controller.layer = video
         return view
       }
-      func updateUIView(_ view: Sample, context: Context) {}
-      static func dismantleUIView(_ view: Sample, coordinator: ()) { view.loop?.cancel() }
+      func updateNSView(_ view: NSView, context: Context) {
+        controller.layer?.frame = view.bounds
+      }
     }
+  #else
+    struct PictureSource: UIViewRepresentable {
+      let controller: PhonePicture
+
+      class Source: UIView {
+        override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
+      }
+
+      func makeUIView(context: Context) -> Source {
+        let source = Source()
+        source.isUserInteractionEnabled = false
+        controller.layer = source.layer as? AVSampleBufferDisplayLayer
+        return source
+      }
+
+      func updateUIView(_ source: Source, context: Context) {}
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+      /// Exercise the exact video buffers even on simulators without a PiP host.
+      struct PictureProof: UIViewRepresentable {
+        let spotify: SpotifySession
+        final class Sample: PictureSource.Source {
+          var loop: Task<Void, Never>?
+        }
+        func makeUIView(context: Context) -> Sample {
+          let view = Sample()
+          let picture = PhonePicture()
+          view.loop = Task { [weak view] in
+            while let layer = view?.layer as? AVSampleBufferDisplayLayer, !Task.isCancelled {
+              if layer.sampleBufferRenderer.isReadyForMoreMediaData,
+                let frame = picture.frame(for: spotify)
+              {
+                layer.sampleBufferRenderer.enqueue(frame)
+              }
+              do { try await Task.sleep(for: .milliseconds(83)) } catch { return }
+            }
+          }
+          return view
+        }
+        func updateUIView(_ view: Sample, context: Context) {}
+        static func dismantleUIView(_ view: Sample, coordinator: ()) { view.loop?.cancel() }
+      }
+    #endif
+
   #endif
 
   /// Background video cannot depend on a foreground MTKView. Render the
   /// small lyric print directly into pooled, sRGB, 16:9 video frames.
-  private struct PocketPrint: View {
+  struct PocketPrint: View {
     let spotify: SpotifySession
     let feed: StageFeed?
+    var presentationTime: Micros?
 
     var body: some View {
       ZStack {
         paper
-        if let feed, let now = feed.time(spotify) {
+        if let feed, let now = presentationTime ?? feed.time(spotify) {
           let ink = StageColors(style: feed.style)
           let t = feed.still ? 0 : Double(now) / 1e6
           let center = UnitPoint(x: 0.24 + 0.19 * sin(t * 0.36), y: 0.15 + 0.13 * cos(t * 0.44))
@@ -103,6 +123,9 @@
     @ObservationIgnored private var paused = false
     @ObservationIgnored private var activated = false
 
+    #if os(macOS)
+      @ObservationIgnored private var camera = MacFilm()
+    #endif
     fileprivate func frame(for spotify: SpotifySession) -> CMSampleBuffer? {
       if pool == nil {
         let attributes: [CFString: Any] = [
@@ -110,6 +133,7 @@
           kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
           kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any],
           kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+          kCVPixelBufferMetalCompatibilityKey: true,
         ]
         CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
       }
@@ -118,20 +142,24 @@
         let pixel, let space = CGColorSpace(name: CGColorSpace.sRGB)
       else { return nil }
       CVBufferSetAttachment(pixel, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
-      guard CVPixelBufferLockBaseAddress(pixel, []) == kCVReturnSuccess else { return nil }
-      do {
-        defer { CVPixelBufferUnlockBaseAddress(pixel, []) }
-        guard
-          let context = CGContext(
-            data: CVPixelBufferGetBaseAddress(pixel), width: 640, height: 360,
-            bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel), space: space,
-            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue
-              | CGImageAlphaInfo.premultipliedFirst.rawValue)
-        else { return nil }
-        let image = ImageRenderer(
-          content: PocketPrint(spotify: spotify, feed: StageOutput.shared.feed))
-        image.render { _, draw in draw(context) }
-      }
+      #if os(macOS)
+        guard camera.paint(spotify, pixel, at: nil) else { return nil }
+      #else
+        guard CVPixelBufferLockBaseAddress(pixel, []) == kCVReturnSuccess else { return nil }
+        do {
+          defer { CVPixelBufferUnlockBaseAddress(pixel, []) }
+          guard
+            let context = CGContext(
+              data: CVPixelBufferGetBaseAddress(pixel), width: 640, height: 360,
+              bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel), space: space,
+              bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue
+                | CGImageAlphaInfo.premultipliedFirst.rawValue)
+          else { return nil }
+          let image = ImageRenderer(
+            content: PocketPrint(spotify: spotify, feed: StageOutput.shared.feed))
+          image.render { _, draw in draw(context) }
+        }
+      #endif
       if format == nil {
         CMVideoFormatDescriptionCreateForImageBuffer(
           allocator: nil, imageBuffer: pixel,
@@ -159,16 +187,20 @@
         return
       }
       session = spotify
-      do {
-        let audio = AVAudioSession.sharedInstance()
-        try audio.setCategory(.playback, mode: .moviePlayback, options: .mixWithOthers)
-        try audio.setActive(true)
-        activated = true
-      } catch {
-        finish("Couldn’t start Picture in Picture with the current audio output.")
-        return
-      }
+      #if os(macOS)
+        spotify.visible("lyrics-pip", true)
+      #else
+        do {
+          let audio = AVAudioSession.sharedInstance()
+          try audio.setCategory(.playback, mode: .moviePlayback, options: .mixWithOthers)
+          try audio.setActive(true)
+          activated = true
+        } catch {
+          finish("Couldn’t start Picture in Picture with the current audio output.")
+          return
+        }
 
+      #endif
       let controller = AVPictureInPictureController(
         contentSource:
           .init(sampleBufferDisplayLayer: layer, playbackDelegate: self))
@@ -223,10 +255,16 @@
       layer?.sampleBufferRenderer.flush(removingDisplayedImage: true)
       pool = nil
       format = nil
-      if activated {
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        activated = false
-      }
+      #if os(macOS)
+        session?.visible("lyrics-pip", false)
+        camera = MacFilm()
+      #else
+        if activated {
+          try? AVAudioSession.sharedInstance().setActive(
+            false, options: .notifyOthersOnDeactivation)
+          activated = false
+        }
+      #endif
       if let message { session?.feedback = message }
       session = nil
     }
@@ -249,6 +287,10 @@
       restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler:
         @escaping (Bool) -> Void
     ) {
+      #if os(macOS)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
+      #endif
       completionHandler(true)
     }
     func pictureInPictureControllerTimeRangeForPlayback(_ controller: AVPictureInPictureController)

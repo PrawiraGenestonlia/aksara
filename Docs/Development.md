@@ -31,7 +31,7 @@ To keep changes made in that worktree, use `git switch -c experiment/theatre-lig
 | Which words are current? | [NowPlaying.swift](../Apps/Streaming/NowPlaying.swift) joins the track, clock, selected recording and view. [LyricsLibrary.swift](../Packages/AksaraKit/Sources/AksaraKit/LyricsLibrary.swift) resolves lyrics. [Import.swift](../Packages/AksaraKit/Sources/AksaraKit/Import.swift), [Phrasing.swift](../Packages/AksaraKit/Sources/AksaraKit/Phrasing.swift) and [Choreography.swift](../Packages/AksaraKit/Sources/AksaraKit/Choreography.swift) prepare timed text. |
 | Who picks the art? | [LocalDirection.swift](../Apps/Streaming/LocalDirection.swift), [MiniLM.swift](../Apps/Streaming/MiniLM.swift), [Direction.swift](../Apps/Shared/Direction.swift) and [ScenePair.swift](../Apps/Shared/Art/ScenePair.swift) rank paired designs. The on-device Foundation Models path is optional on Mac and iOS. |
 | Where does type become a picture? | [Typesetter.swift](../Apps/Shared/Art/Typesetter.swift) lays out runs. [KineticType.swift](../Apps/Shared/Art/KineticType.swift) drives the Metal view. [Letterpress.metal](../Apps/Shared/Art/Letterpress.metal) controls the moving type, [Light.metal](../Apps/Shared/Art/Light.metal) the Gallery effects and [Worlds.metal](../Apps/Shared/Art/Worlds.metal) the scenes. |
-| How do lyrics reach another display? | [StageOutput.swift](../Apps/Streaming/StageOutput.swift) shares the selected score, art and calibration with the Mac windows and iOS external scene. [PhonePicture.swift](../Apps/Streaming/PhonePicture.swift) builds a local video stream for system PiP. |
+| How do lyrics reach another display? | [StageOutput.swift](../Apps/Streaming/StageOutput.swift) shares the selected score, art and calibration with the PiP and external displays. [PhonePicture.swift](../Apps/Streaming/PhonePicture.swift) feeds AVKit PiP. [MacFilm.swift](../Apps/Streaming/MacFilm.swift) draws into Metal video textures and supplies the native AirPlay picker with playable H.264 clips. |
 | What controls the TV frame rate? | [StageBudget.swift](../Packages/AksaraKit/Sources/AksaraKit/StageBudget.swift) uses completed GPU times to adjust scenery resolution. The last Metal pass samples the lettering at full resolution. |
 | What keeps the TV awake? | [PlaybackDisplay.swift](../Apps/Streaming/PlaybackDisplay.swift) owns the foreground idle request. [RemoteTests.swift](../Tests/TV/RemoteTests.swift) exercises focus, handoffs and fullscreen. |
 | Where is the phone widget? | [Apps/Drive](../Apps/Drive) has the widget, shortcuts, preferences and shared display state. |
@@ -46,13 +46,33 @@ The older Mac player, phone screens and local relay remain for reference and his
 - **Typography.** Include a quick line, a long sentence, Chinese text, a backing voice, an instrumental and a returning hook. Examine entrances and exits too. Fixed frames cannot show a dropped transition.
 - **Playback.** Test a double skip, delayed response, paused player, idle player and a speaker change. Check that the previous song never reappears and that the label remains hidden in fullscreen.
 
+## Matching scenes
+
+Each World ID maps to one Gallery print. Keep the World IDs and existing print raw values stable. A switch between modes changes how the pair is drawn without running the matcher again. Six Worlds retain their original type and pigment references through `worldPrint` while their Gallery prints have their own artwork.
+
+| World ID | World | Gallery | Lyric imagery and mood |
+| --- | --- | --- | --- |
+| 8 | Sector Nine | Fault Line | Dystopian ruins, alarm |
+| 23 | Last Broadcast | Dead Air | Undead, dread |
+| 44 | Whale Passage | Echolocation | Ocean depths, solitude |
+| 45 | Kelp Forest | Sea Silk | Seaweed, calm |
+| 47 | Abyssal Light | Blue Hole | Sinking, grief |
+| 58 | Floating Islands | Weightless | Drifting, peace |
+| 60 | Last Reel | Film Burn | Rewinding a film, nostalgia |
+| 61 | Tidal Cathedral | Rose Window | Prayer, reverence |
+| 62 | Orchard at Dawn | First Harvest | Orchards, renewal |
+| 63 | Midnight Motorway | Overdrive | Headlights, urgency |
+| 64 | Fireworks over the Bay | Starburst | Fireworks, celebration |
+
+The director weighs repeated imagery, semantic similarity, sentiment, pace and recent history. A seeded variation helps resolve close scores. Sector Nine and Last Broadcast require explicit imagery or deliberate selection. A general negative mood cannot trigger them. The pairing tests check all 65 round trips and 14 short lyric examples across 40 seeds each.
+
 ## Check the displays
 
-For the record transition, launch a Debug simulator with `--proof --intro --swap --immersive -roomMode World -readAlong NO`. Watch the switch in both directions. The old words should disappear when a skip starts. The scene should open in time for the first line. Try Reduce Motion too.
+For the record transition, launch a Debug simulator with `--proof --intro --swap --immersive -roomMode World -readAlong NO`. Watch the switch in both directions. The old words should clear as the camera pulls back into the record. Both pressings should be visible during the exchange. The incoming one opens into the next set. Repeat without `--intro` to test a first-beat entrance. Try Reduce Motion too.
 
-On the iPhone simulator, add `--video-print` to put the real PiP video frames above the stage. On a device, start PiP from the playback options, switch apps, skip in Spotify and return. Test AirPlay separately with a receiver. A mirrored screen and a dedicated external scene are different paths.
+On the iPhone simulator, add `--video-print` to put the real PiP video frames above the stage. On a device, start PiP from the playback options, switch apps, skip in Spotify and return. On Mac, use More → AirPlay, wait for the system picker and select a video receiver. The “On AirPlay” label follows AVPlayer’s external playback state. Check the picture on the receiver and stop from More. The local movies are silent and the app removes them as the queue advances and on stop. A mirrored screen and a dedicated external scene are different paths.
 
-For color checks, `Tools/verse-proof.sh` samples a mint reference and checks that model refinement preserves the palette. `Tools/world-proof.sh` draws each scene through both Metal paths and compares the mean red, green and blue channels before encoding. It writes the contact sheet to `Docs/Proof/Worlds27.jpg`. These checks cannot measure TV panel settings, HDR tone mapping or wireless latency.
+For color checks, `Tools/verse-proof.sh` samples a mint reference and checks that model refinement preserves the palette. `Tools/world-proof.sh` draws each scene through both Metal paths and compares the mean red, green and blue channels before encoding. It writes the contact sheet to `Docs/Proof/Worlds28.jpg`. These checks cannot measure TV panel settings, HDR tone mapping or wireless latency.
 
 For performance, use a signed Release build on the target TV. Measure the intervals between drawable presentation times, including the 95th percentile. A 30 fps average can conceal alternating 16.7 ms and 50 ms frames. The simulator uses ordinary presentation because it lacks Metal’s minimum-duration presentation call.
 
@@ -87,9 +107,10 @@ bash Tools/build.sh Mac Phone TV
 bash Tools/verse-proof.sh
 bash Tools/ink-proof.sh
 bash Tools/world-proof.sh
+bash Tools/gallery.sh
 ```
 
-The last command uses FFmpeg for the sheet. Build 26 passed 68 package tests, 96 simulated authentication callbacks, six idle and handoff cases, 324 Metal layouts and 11,286 type poses at three sizes. The pose check happens before final scene projection. The 60 reference frames in `.artifacts/worlds` are also assembled into `Docs/Proof/Worlds26.jpg`. Compare the results on the same hardware and SDK where possible. Keep raw recordings and local reports private.
+The last two commands use FFmpeg for the sheets. Build 28 exercises 73 package tests, 65 distinct animated Gallery prints and 12,870 Metal type poses. Build 26 passed 68 package tests, 96 simulated authentication callbacks, six idle and handoff cases, 324 Metal layouts and 11,286 type poses at three sizes. The pose check happens before final scene projection. A separate geometry test checks the moving aperture against 6,060 camera positions in wide, square and portrait layouts. The 65 reference frames in `.artifacts/worlds` are also assembled into `Docs/Proof/Worlds28.jpg`. Compare the results on the same hardware and SDK where possible. Keep raw recordings and local reports private.
 
 For TV focus and fullscreen behavior, choose **AksaraTV** with a tvOS simulator and press **⌘U**. The extended fullscreen test watches the idle state for over two minutes. For the phone widget, use the **AksaraPhone** scheme with an iOS 27 simulator and the default bundle prefix. A system shortcut test looks for that specific identifier.
 

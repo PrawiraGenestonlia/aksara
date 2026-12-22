@@ -39,14 +39,24 @@ import Metal
       "遠方  月光落在海面上\n雨過天青\n一葉輕舟",
       "A short silence\nEcho-echo-echo-echo-echo\nOne more line with an unexpectedly complicated long phrase to measure",
     ]
+    let legacy: [Int: Edition] = [
+      8: .tower, 23: .fire, 44: .sound, 45: .frond, 47: .tide, 58: .balance,
+    ]
+    for pair in ScenePair.all {
+      let design = StageDesign(pair: pair)
+      precondition(design.edition == pair.gallery)
+      precondition(design.forWorld().edition == (legacy[pair.id] ?? pair.gallery))
+      precondition(design.forWorld().pair == design.pair)
+    }
+    precondition(ScenePair.all.count == 65 && Edition.allCases.count == 65)
     precondition(Set(ScenePair.all.map(\.gallery)) == Set(Edition.allCases))
     precondition(ScenePair.all.map(\.world) == LyricWorld.allCases)
     for scene in Edition.allCases {
       let pair = ScenePair.primary(scene)
-      precondition(pair.world.automatic && pair.gallery == scene)
+      precondition(pair.gallery == scene)
       precondition(ScenePair.pinned(pair.id) == pair)
     }
-    precondition(ScenePair.pinned(-1) == nil && ScenePair.pinned(60) == nil)
+    precondition(ScenePair.pinned(-1) == nil && ScenePair.pinned(65) == nil)
     for pair in ScenePair.all {
       precondition(ScenePair.pinned(pair.id) == pair)
       var b = SceneBook()
@@ -54,9 +64,9 @@ import Metal
       b.groups["Only"] = [pair.gallery.rawValue]
       var style = StageDesign(seed: 371)
       style.select(nil, avoiding: [], book: b)
-      precondition(style.pair.world.automatic && style.edition == pair.gallery)
+      precondition(style.pair == pair && style.edition == pair.gallery)
     }
-    print("54 Gallery plates, 60 world links, 60 pin round trips and collection filters verified")
+    print("65 Gallery plates, 65 world links, 65 pin round trips and collection filters verified")
     var total = 0
     var subjects = Set<SongReading.Mood>()
     var runs = [ArtReading]()
@@ -177,7 +187,7 @@ import Metal
             cue: cue, line: calls.reading.lines[i], section: .chorus, seed: pair.id)
           let d = Typesetter(
             cue: cue, plan: p, section: .chorus, extent: size,
-            large: false, controls: false, mode: .world, seed: pair.id, edition: pair.gallery,
+            large: false, controls: false, mode: .world, seed: pair.id, edition: pair.worldPrint,
             accent: calls.journey.accents[i], place: pair.id)
           let layout = d.layout()
           precondition(!layout.isEmpty)
@@ -231,6 +241,13 @@ import Metal
       precondition(warm ? design.pair.valence >= 0 : design.pair.valence <= 0.1)
     }
     let settings: [(String, Set<Int>)] = [
+      ("Our city is a wasteland|Dystopia in flames|A ruined wasteland", [8]),
+      ("The undead rise|Zombies take over|Run from the undead", [23]),
+      ("Rewind the film|Our old movie is over|I miss you in the cinema", [60]),
+      ("Under the cathedral arches|I whisper a prayer|The chapel is silent", [61]),
+      ("In the orchard|A harvest of apples|A new day in the orchard", [62]),
+      ("Out on the freeway|Headlights race by|I drive down the highway", [63]),
+      ("Fireworks over the bay|Confetti in the sky|Fireworks for our celebration", [64]),
       ("我想念你在月台的背影|火車已經走遠|末班車帶走回憶", [7, 50, 11]),
       ("點起燈籠|慶祝我們的團圓|元宵的燈火", [9]),
       ("雨滴打在玻璃|下雨的晚上|我還是想念你", [48, 7, 50]),

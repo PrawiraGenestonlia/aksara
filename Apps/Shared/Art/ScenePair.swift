@@ -1,7 +1,6 @@
 import AksaraKit
 
-/// A world ID identifies the whole pair, including variants that share a print.
-/// The first automatic variant is the one shown on a Gallery tile.
+/// Stable World IDs also identify the matching Gallery print.
 struct ScenePair: Sendable, Equatable {
   let world: LyricWorld
   let gallery: Edition
@@ -9,6 +8,19 @@ struct ScenePair: Sendable, Equatable {
   let valence: Double
   let description: String
   var id: Int { world.rawValue }
+  // Preserve the original World lighting, pigments and typography when
+  // giving the six formerly shared prints their own Gallery identities.
+  var worldPrint: Edition {
+    switch id {
+    case 8: .tower
+    case 23: .fire
+    case 44: .sound
+    case 45: .frond
+    case 47: .tide
+    case 58: .balance
+    default: gallery
+    }
+  }
   var title: String { gallery.plate.name + "  ↔  " + world.name }
   private init(
     _ id: Int, _ gallery: Edition, _ motif: SongReading.Mood, _ warmth: Int, _ text: String
@@ -27,7 +39,7 @@ struct ScenePair: Sendable, Equatable {
     primaryPairs[gallery.rawValue]
   }
   private static let primaryPairs = Edition.allCases.map { scene in
-    all.first { $0.gallery == scene && $0.world.automatic }!
+    all.first { $0.gallery == scene }!
   }
 
   // A specific place is stronger evidence than a shared adjective. The
@@ -56,6 +68,13 @@ struct ScenePair: Sendable, Equatable {
     case .fireflies: [12, 17]
     case .stars: [39, 29, 25, 27]
     case .dawn: [0, 54, 49]
+    case .undead: [23]
+    case .dystopia: [8]
+    case .cinema: [60, 4, 52]
+    case .sanctuary: [61, 31, 17]
+    case .orchard: [62, 15, 16]
+    case .motorway: [63, 10, 11]
+    case .fireworks: [64, 9, 21]
     }
   }
   private var signature: Bool {
@@ -97,7 +116,7 @@ struct ScenePair: Sendable, Equatable {
     ScenePair(5, .contours, .water, 18, "Sailing from island to island across a turquoise sea."),  // Island Chain
     ScenePair(6, .lens, .city, 27, "Racing under neon signs, headlights on wet city streets."),  // Neon Avenue
     ScenePair(7, .bokeh, .longing, -55, "Missing the last tram home in a city full of strangers."),  // Last Tram
-    ScenePair(8, .tower, .force, -88, "A ruined city in flames, sirens, chaos and fear."),  // Sector Nine
+    ScenePair(8, .fault, .force, -88, "A ruined city in flames, sirens, chaos and fear."),  // Sector Nine
     ScenePair(
       9, .fan, .warmth, 50, "Lanterns glow in the street as friends arrive for a celebration."),  // Lantern Gate
     ScenePair(10, .hall, .city, 4, "Driving fast into a dark tunnel with no end in sight."),  // Blue Tunnel
@@ -121,7 +140,8 @@ struct ScenePair: Sendable, Equatable {
       21, .dots, .warmth, 67, "Dancing together under a disco ball, a party that never ends."),  // Mirror Ball
     ScenePair(
       22, .scan, .force, 25, "Bass pounding, flashing lights, losing control in a crowded club."),  // Laser Hall
-    ScenePair(23, .fire, .force, -99, "The dead rise again, a nightmare at the end of the world."),  // Last Broadcast
+    ScenePair(
+      23, .staticPrint, .force, -99, "The dead rise again, a nightmare at the end of the world."),  // Last Broadcast
     ScenePair(24, .phases, .quiet, -9, "Looking up at the moon in the silence of the night."),  // Lunar Surface
     ScenePair(
       25, .saturn, .night, 4, "Spinning in orbit through cold rings of ice around a planet."),  // Rings of Ice
@@ -152,11 +172,12 @@ struct ScenePair: Sendable, Equatable {
     ScenePair(41, .knots, .force, -14, "Holding on tight, crossing a bridge over a deep valley."),  // Suspension Bridge
     ScenePair(42, .glass, .water, 29, "Diving under the waves, bright colours of a coral reef."),  // Coral Shelf
     ScenePair(43, .jelly, .water, 4, "Ghostly jellyfish glowing and drifting in the depths."),  // Sea Nettles
-    ScenePair(44, .sound, .water, -4, "A whale sings a low song in the vast blue ocean."),  // Whale Passage
-    ScenePair(45, .frond, .water, 2, "Seaweed swaying gently with the tide, sunlight underwater."),  // Kelp Forest
+    ScenePair(44, .sonar, .water, -4, "A whale sings a low song in the vast blue ocean."),  // Whale Passage
+    ScenePair(
+      45, .ribbons, .water, 2, "Seaweed swaying gently with the tide, sunlight underwater."),  // Kelp Forest
     ScenePair(46, .grid, .water, -26, "Sinking into a forgotten city beneath the sea."),  // Sunken Temple
     ScenePair(
-      47, .tide, .longing, -71, "Drowning, falling deeper into darkness, a faint light below."),  // Abyssal Light
+      47, .sink, .longing, -71, "Drowning, falling deeper into darkness, a faint light below."),  // Abyssal Light
     ScenePair(48, .rain, .water, -30, "Alone at the window as the rain falls on the city."),  // Rainy Loft
     ScenePair(49, .rosette, .warmth, 50, "A table for two, falling in love over coffee at sunset."),  // Café at Dusk
     ScenePair(50, .skyline, .city, -23, "Watching city lights from the last train at night."),  // Night Express
@@ -170,8 +191,23 @@ struct ScenePair: Sendable, Equatable {
     ScenePair(55, .folds, .flight, 57, "Colourful kites flying high and free in a summer breeze."),  // Kite Festival
     ScenePair(56, .dust, .flight, 17, "Flying away, a trail of white across the sky."),  // Vapour Trails
     ScenePair(57, .birds, .flight, 9, "Birds spreading their wings, flying south for the winter."),  // The Migration
-    ScenePair(58, .balance, .quiet, 15, "Dreaming of drifting weightlessly above the clouds."),  // Floating Islands
+    ScenePair(58, .levity, .quiet, 15, "Dreaming of drifting weightlessly above the clouds."),  // Floating Islands
     ScenePair(
       59, .pendulum, .force, -65, "Anger rising like a storm, thunder and lightning crashing down."),  // Thunderhead
+    ScenePair(
+      60, .emulsion, .longing, -42,
+      "Rewind the film of our lives, a faded movie of the love we left behind."),
+    ScenePair(
+      61, .lancet, .quiet, 6,
+      "A quiet prayer in a cathedral, voices rising into the stained glass light."),
+    ScenePair(
+      62, .harvest, .earth, 51,
+      "Growing up in the orchards, sunshine on the fruit, a harvest of new beginnings."),
+    ScenePair(
+      63, .velocity, .city, -12,
+      "Foot on the gas, driving down the highway, chasing headlights through midnight rain."),
+    ScenePair(
+      64, .jubilee, .warmth, 88,
+      "Fireworks light up the bay, raise a glass to our victory, a joyful new year together."),
   ]
 }
