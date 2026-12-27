@@ -22,6 +22,7 @@ bash Tools/build.sh Mac Phone TV
 | If you touched | Also exercise |
 | --- | --- |
 | Sign-in or playback | `bash Tools/web-login-test.sh` and `bash Tools/idle-test.sh`. Check skips, pauses, handoffs and an unavailable speaker. |
+| Music sources or build settings | [Test both Apple Music configurations](Docs/Development.md#reproduce-the-checks). Check the packaged apps with `python3 Tools/check-music-build.py --expect NO path/to/App.app` for the default build. |
 | Scenes, text or motion | Run the [Metal and model checks](Docs/Development.md#reproduce-the-checks). Compare the same pair and timestamp on TV and phone. Look for clipped glyphs, sudden flashes, changes during a rest and reduced-motion behavior. |
 | Shelf or controls | Run **AksaraTV** tests with ⌘U. Use the remote to open and close a record, load another page, enter fullscreen and return to the same selection. |
 | Widget or shortcuts | Run the **AksaraPhone** tests in an iOS 27 simulator with the default prefix. Check that signing and account state stay separate from the widget display. |

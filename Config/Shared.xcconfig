@@ -2,4 +2,10 @@
 AKSARA_BUNDLE_PREFIX = local.aksara
 AKSARA_SPOTIFY_CLIENT_ID =
 AKSARA_LRCLIB_APP_ID =
+AKSARA_APPLE_MUSIC = NO
 #include? "../.artifacts/Local.xcconfig"
+
+// Only an explicit YES includes the native player, permission and source chooser.
+AKSARA_MUSIC_FLAG_YES = AKSARA_APPLE_MUSIC
+AKSARA_MUSIC_FLAG = $(AKSARA_MUSIC_FLAG_$(AKSARA_APPLE_MUSIC))
+AKSARA_MUSIC_USAGE_YES = Browse and play your music. When lyrics are on, song details are sent to LRCLIB to find timed lyrics.

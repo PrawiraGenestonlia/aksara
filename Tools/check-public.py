@@ -15,7 +15,10 @@ def git(*args):
 def check():
     configured = settings(ROOT / ".env", {})
     # Also check IDs supplied through environment overrides.
-    configured_values = set(configured.values()) | set(settings(ROOT / ".env", os.environ).values())
+    # A boolean is public build syntax. Continue checking every private ID,
+    # including IDs that also appear in the environment.
+    configured_values = {value for group in (configured, settings(ROOT / ".env", os.environ))
+                         for key, value in group.items() if key != "AKSARA_APPLE_MUSIC"}
     configured_values.discard("local.aksara")
     strings = {value.encode() for value in configured_values}
     fields = git("ls-files", "--stage", "-z").split(b"\0")

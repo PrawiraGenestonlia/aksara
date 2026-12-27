@@ -1,3 +1,4 @@
+#if AKSARA_APPLE_MUSIC
 import AksaraKit
 import Foundation
 import MusicKit
@@ -342,4 +343,5 @@ enum MusicProblem: LocalizedError {
       }
     }
   }
+#endif
 #endif

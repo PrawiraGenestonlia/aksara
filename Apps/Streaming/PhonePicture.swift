@@ -42,7 +42,7 @@
     #if DEBUG && targetEnvironment(simulator)
       /// Exercise the exact video buffers even on simulators without a PiP host.
       struct PictureProof: UIViewRepresentable {
-        let spotify: SpotifySession
+        let playback: ListeningSession
         final class Sample: PictureSource.Source {
           var loop: Task<Void, Never>?
         }
@@ -52,7 +52,7 @@
           view.loop = Task { [weak view] in
             while let layer = view?.layer as? AVSampleBufferDisplayLayer, !Task.isCancelled {
               if layer.sampleBufferRenderer.isReadyForMoreMediaData,
-                let frame = picture.frame(for: spotify)
+                let frame = picture.frame(for: playback)
               {
                 layer.sampleBufferRenderer.enqueue(frame)
               }
@@ -71,14 +71,14 @@
   /// Background video cannot depend on a foreground MTKView. Render the
   /// small lyric print directly into pooled, sRGB, 16:9 video frames.
   struct PocketPrint: View {
-    let spotify: SpotifySession
+    let playback: ListeningSession
     let feed: StageFeed?
     var presentationTime: Micros?
 
     var body: some View {
       ZStack {
         paper
-        if let feed, let now = presentationTime ?? feed.time(spotify) {
+        if let feed, let now = presentationTime ?? feed.time(playback) {
           let ink = StageColors(style: feed.style)
           let t = feed.still ? 0 : Double(now) / 1e6
           let center = UnitPoint(x: 0.24 + 0.19 * sin(t * 0.36), y: 0.15 + 0.13 * cos(t * 0.44))
@@ -115,7 +115,7 @@
     static var supported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
     private(set) var running = false
     @ObservationIgnored weak var layer: AVSampleBufferDisplayLayer?
-    @ObservationIgnored private weak var session: SpotifySession?
+    @ObservationIgnored private weak var session: ListeningSession?
     @ObservationIgnored private var pip: AVPictureInPictureController?
     @ObservationIgnored private var render: Task<Void, Never>?
     @ObservationIgnored private var pool: CVPixelBufferPool?
@@ -126,7 +126,7 @@
     #if os(macOS)
       @ObservationIgnored private var camera = MacFilm()
     #endif
-    fileprivate func frame(for spotify: SpotifySession) -> CMSampleBuffer? {
+    fileprivate func frame(for playback: ListeningSession) -> CMSampleBuffer? {
       if pool == nil {
         let attributes: [CFString: Any] = [
           kCVPixelBufferWidthKey: 640, kCVPixelBufferHeightKey: 360,
@@ -143,7 +143,7 @@
       else { return nil }
       CVBufferSetAttachment(pixel, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
       #if os(macOS)
-        guard camera.paint(spotify, pixel, at: nil) else { return nil }
+        guard camera.paint(playback, pixel, at: nil) else { return nil }
       #else
         guard CVPixelBufferLockBaseAddress(pixel, []) == kCVReturnSuccess else { return nil }
         do {
@@ -156,7 +156,7 @@
                 | CGImageAlphaInfo.premultipliedFirst.rawValue)
           else { return nil }
           let image = ImageRenderer(
-            content: PocketPrint(spotify: spotify, feed: StageOutput.shared.feed))
+            content: PocketPrint(playback: playback, feed: StageOutput.shared.feed))
           image.render { _, draw in draw(context) }
         }
       #endif
@@ -180,15 +180,15 @@
       return buffer
     }
 
-    func start(_ spotify: SpotifySession) {
+    func start(_ playback: ListeningSession) {
       guard !running else { return }
       guard Self.supported, let layer, layer.superlayer != nil, !layer.bounds.isEmpty else {
-        spotify.feedback = "Picture in Picture isn’t available on this display."
+        playback.feedback = "Picture in Picture isn’t available on this display."
         return
       }
-      session = spotify
+      session = playback
       #if os(macOS)
-        spotify.visible("lyrics-pip", true)
+        playback.visible("lyrics-pip", true)
       #else
         do {
           let audio = AVAudioSession.sharedInstance()
@@ -207,7 +207,7 @@
       controller.requiresLinearPlayback = true
       controller.delegate = self
       pip = controller
-      paused = spotify.track?.playing != true
+      paused = playback.track?.playing != true
       running = true
       render = Task { [weak self, weak controller, weak layer] in
         let began = uptime()
@@ -216,13 +216,13 @@
           let renderer = layer.sampleBufferRenderer
           if renderer.requiresFlushToResumeDecoding { renderer.flush() }
           if renderer.isReadyForMoreMediaData {
-            guard let buffer = self.frame(for: spotify) else {
+            guard let buffer = self.frame(for: playback) else {
               self.finish("Couldn’t create the lyrics video.")
               return
             }
             renderer.enqueue(buffer)
           }
-          let paused = spotify.track?.playing != true
+          let paused = playback.track?.playing != true
           if self.paused != paused {
             self.paused = paused
             controller.invalidatePlaybackState()

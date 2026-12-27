@@ -41,6 +41,18 @@ public actor LyricsLibrary {
     self.missLifetime = missLifetime
     self.send = send
   }
+  #if DEBUG
+    /// Inject a local HTTP response while exercising the production request,
+    /// match, import and cancellation paths in simulator UI tests.
+    public static func simulated(_ response: @escaping @Sendable (URLRequest) throws -> Data)
+      -> LyricsLibrary
+    {
+      LyricsLibrary { request in
+        try await Task.sleep(for: .milliseconds(120))
+        return try Reply(status: 200, data: response(request))
+      }
+    }
+  #endif
   public func clear() { lastMiss = nil }
 
   static func request(_ song: Recording, appID: String, version: String) throws -> URLRequest {

@@ -4,7 +4,7 @@
 
 ## First run on a Mac
 
-Build 30 uses Swift 6, SwiftUI, MusicKit, Metal and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
+Build 31 uses Swift 6, SwiftUI, Metal, optional MusicKit and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
 
 ```sh
 git clone https://github.com/PrawiraGenestonlia/aksara.git
@@ -61,6 +61,7 @@ Open `.env` locally and fill in the relevant lines. Use literal values with no q
 | --- | --- |
 | `AKSARA_SPOTIFY_CLIENT_ID` | Public 32-character client ID from your [Spotify developer dashboard](https://developer.spotify.com/dashboard). The app uses [authorization code with PKCE](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization-code-pkce-flow). |
 | `AKSARA_LRCLIB_APP_ID` | Public client-side application ID from the [LRCLIB developer portal](https://lrclib.net/developers). Keep any leading hyphen. |
+| `AKSARA_APPLE_MUSIC` | Use `YES` to include Apple Music on Mac, iPhone and TV. A blank line, a missing value or `NO` leaves it out. |
 | `DEVELOPMENT_TEAM` | Your 10-character Apple team ID for device signing. Keep certificates and private keys in Keychain. |
 | `AKSARA_BUNDLE_PREFIX` | A unique reverse-DNS prefix you control for new device installs. Leave empty for `local.aksara`. Changing it creates a separate app identity. |
 
@@ -71,7 +72,7 @@ python3 Tools/configure.py
 open Aksara.xcodeproj
 ```
 
-The build script runs the same command automatically. It accepts only the four settings above and never executes the file as shell code. Environment variables override matching lines, including empty values. The generated `.artifacts/Local.xcconfig` is ignored and owner-readable. To clear cached settings, remove the relevant lines from `.env`, unset matching shell overrides, run the command again and rebuild. Existing installed apps retain their old IDs until replaced.
+The build script runs the same command automatically. It accepts only the settings above and never executes the file as shell code. Environment variables override matching lines, including empty values. The generated `.artifacts/Local.xcconfig` is ignored and owner-readable. To clear cached settings, remove the relevant lines from `.env`, unset matching shell overrides, run the command again and rebuild. Existing installed apps retain their old IDs until replaced.
 
 ### Signing and provider settings
 
@@ -83,13 +84,22 @@ The build script runs the same command automatically. It accepts only the four s
 
 ## Apple Music
 
+**The default build excludes Apple Music.** The setting applies to all three apps at compile time. To include it, review the [integration limits](../README.md#accounts-rights-and-privacy), set `AKSARA_APPLE_MUSIC=YES` in your local `.env` and run `python3 Tools/configure.py` before rebuilding. Set `AKSARA_LRCLIB_APP_ID` for live lyric lookup. The silent simulator preview needs no provider IDs.
+
 1. For a personal build, sign each target with your team. In [Apple Developer → Identifiers](https://developer.apple.com/account/resources/identifiers/list), select each explicit App ID and enable **App Services → MusicKit**. Save the change. The defaults are `local.aksara.mac`, `local.aksara.phone` and `local.aksara.tv`. Use your actual prefix if you changed it. The Drive widget stays on Spotify. [Apple’s automatic token setup](https://developer.apple.com/documentation/musickit/using-automatic-token-generation-for-apple-music-api) requires no private key or Apple Music token in the project.
 2. Sign in to Music on the device. Choose **Use Apple Music** on the welcome screen or under **Settings → Music source**. Allow the system permission when prompted. If access was declined, enable Aksara under **Privacy & Security → Media & Apple Music** in the device settings and try again.
 3. The shelves start with your library. Select **Playlists**, **Albums** or **Songs**, then **Find → Apple Music** to search that part of the catalog. Select a track or play a whole album or playlist. Catalog playback requires an eligible subscription. Availability of purchased or synced files depends on the local Music library.
-4. iPhone and Apple TV use the local system Music player. Mac uses a separate in-app queue, so begin playback from Aksara’s shelf. **More** includes jumps of ten seconds. **Focus** hides the controls. The Apple Music player does not offer synced lyrics, Gallery, World, Midnight, lyric PiP or lyric projection.
-5. Choose **Settings → Music source → Use Spotify** to return. If Spotify has no saved login, choose **Choose another source**. Leaving Apple Music pauses the in-app Mac queue. The iPhone and Apple TV system player can keep running independently.
+4. iPhone and Apple TV follow the local system Music player. Mac uses a separate in-app queue, so start playback from Aksara’s shelf. Apple Music does not follow another device’s queue.
+5. **Show lyrics** starts on for Apple Music. The selected song’s details go to LRCLIB. Use the named view button to cycle through **Gallery**, **World** and **Midnight**. Choose **Lyrics** for **Sing along**, timing or **Wrong lyrics?**. **More** offers additional controls, including display options on Mac and iPhone.
+6. Turn off **Settings → Show lyrics** to stop lyric lookups for this service. Choose **Settings → Music source → Use Spotify** to return. If Spotify has no saved login, choose **Choose another source**. Leaving Apple Music pauses the in-app Mac queue. The iPhone and Apple TV system player can keep running independently.
 
 If the catalog fails after consent, verify that the exact signed bundle ID has MusicKit enabled for the same developer team, then retry. Device permission and the developer service are separate checks. You can exercise the interface without an account in the Debug simulator with `--proof --apple-proof`.
+
+### Disable Apple Music everywhere
+
+1. Set `AKSARA_APPLE_MUSIC=NO` in `.env`. Remove any shell or Xcode override for that variable.
+2. Run `python3 Tools/configure.py`, then rebuild and reinstall **AksaraMac**, **AksaraPhone** and **AksaraTV**. Editing the file alone leaves installed apps unchanged.
+3. Open each updated app. It clears any saved service selection and uses Spotify. The Apple Music player, permission request and service picker are absent. The build setting leaves App Services and existing device permissions unchanged.
 
 ## Spotify controls
 
@@ -105,8 +115,8 @@ Set up **Settings → CarPlay** while parked. Choose a favorite or keep **Contro
 
 ## What leaves the device
 
-MusicKit handles Apple Music authorization, library requests, catalog searches, artwork and playback with Apple. Aksara stores the chosen service and pinned playlist IDs locally. Apple Music tracks stay out of the Spotify, LRCLIB, art analysis and lyric video paths.
+When included, MusicKit handles Apple Music authorization, library requests, catalog searches, artwork and playback with Apple. Aksara stores the chosen service, lyric preferences and pinned playlist IDs locally. The music services keep separate playback sessions.
 
 Spotify receives sign-in, playback, library, artwork and transport requests. Refresh credentials are stored in the device Keychain. Aksara does not require a shared account service. Use **Disconnect Spotify** to remove that local grant.
 
-When enabled, LRCLIB receives the song title, artist, album when present and duration, plus the public application ID. Lookup results stay in memory. The device handles text analysis, layout and rendering. The widget shares display information with the phone app. Keep build logs, diagnostic captures and recordings of real sessions private.
+With lyrics on for either service, LRCLIB receives the song title, artist, album when present and duration, plus the public LRCLIB application ID. Lookup requests exclude service track IDs, account tokens and audio. Lookup results stay in memory. The device handles text analysis, layout and rendering. The widget shares display information with the phone app. Keep build logs, diagnostic captures and recordings of real sessions private.

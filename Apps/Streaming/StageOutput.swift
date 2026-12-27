@@ -3,7 +3,7 @@
   import SwiftUI
 
   // Share the chosen performance, never a screenshot or an independent
-  // playback clock. One lookup and one Spotify session serve all surfaces.
+  // playback clock. One lookup and one listening session serve all surfaces.
   struct StageFeed: Equatable {
     let song: Recording
     let score: Score?
@@ -23,7 +23,7 @@
         && a.larger == b.larger && a.reading == b.reading && a.rehearsal == b.rehearsal
     }
 
-    @MainActor func time(_ session: SpotifySession) -> Micros? {
+    @MainActor func time(_ session: ListeningSession) -> Micros? {
       guard session.lyricsEnabled, let track = session.track, track.song == song else { return nil }
       #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
         if let rehearsal { return (uptime() - rehearsal) % 20_000_000 - shift }
@@ -53,34 +53,34 @@
   }
 
   struct ProjectedStage: View {
-    let spotify: SpotifySession
+    let playback: ListeningSession
     var small = false
     private let output = StageOutput.shared
 
     var body: some View {
-      TimelineView(.animation(minimumInterval: spotify.track?.playing == true ? 1 / 30.0 : 0.25)) {
+      TimelineView(.animation(minimumInterval: playback.track?.playing == true ? 1 / 30.0 : 0.25)) {
         _ in
         ZStack {
           paper
-          if let feed = output.feed, let now = feed.time(spotify) {
+          if let feed = output.feed, let now = feed.time(playback) {
             let singing = feed.reading && feed.score != nil
             Stage(
               score: singing ? nil : feed.score ?? .instrumental, time: now,
               still: feed.still, larger: feed.larger || small, design: feed.style,
-              settled: spotify.track?.playing != true, overrideMode: feed.mode)
+              settled: playback.track?.playing != true, overrideMode: feed.mode)
             if singing, let score = feed.score {
               paper.opacity(0.6)
               SingAlong(
                 score: score, time: now, still: feed.still,
                 large: feed.larger || small, active: score.indices(at: now))
-            } else if feed.mode == .world && !feed.still, let track = spotify.track {
+            } else if feed.mode == .world && !feed.still, let track = playback.track {
               let host = uptime()
               let opening = Score.opening(at: host - feed.arrived)
               let entry = feed.score?.leadIn(at: now) ?? opening
               let manual = feed.revealed.map { max(0, 1 - Double(host - $0) / 285_000) } ?? 1
               let visibility = min(entry, opening, manual)
               if visibility > 0 {
-                let change = spotify.sequence.change
+                let change = playback.sequence.change
                 WorldPressing(
                   track: track, colors: StageColors(style: feed.style), position: now,
                   visibility: visibility, exchange: RecordMotion(change, at: host),
@@ -117,7 +117,7 @@
   }
 
   struct DisplayControls: View {
-    let spotify: SpotifySession
+    let playback: ListeningSession
     private let output = StageOutput.shared
     @Binding var options: Bool
     @Binding var hidden: Bool
@@ -126,7 +126,7 @@
     var body: some View {
       HStack(spacing: 12) {
         Button {
-          if output.floating { output.pip.stop() } else { output.pip.start(spotify) }
+          if output.floating { output.pip.stop() } else { output.pip.start(playback) }
           options = false
         } label: {
           Label(
@@ -138,7 +138,7 @@
           .disabled(!PhonePicture.supported)
         Spacer(minLength: 0)
         #if os(macOS)
-          AirPlayControl(spotify: spotify, cast: output.cast)
+          AirPlayControl(playback: playback, cast: output.cast)
         #else
           Button {
             sharing = true
@@ -165,7 +165,7 @@
 
 #if !os(tvOS)
   struct OutputLifecycle: ViewModifier {
-    let spotify: SpotifySession
+    let playback: ListeningSession
     @Environment(\.scenePhase) private var phase
     private let output = StageOutput.shared
 
@@ -177,18 +177,18 @@
             .allowsHitTesting(false).accessibilityHidden(true)
         }
         #if os(iOS)
-          .modifier(ExternalStage(spotify: spotify))
+          .modifier(ExternalStage(playback: playback))
             #if DEBUG && targetEnvironment(simulator)
               .overlay(alignment: .top) {
-                if spotify.proof && previewArguments.contains("--video-print") {
-                  PictureProof(spotify: spotify)
+                if playback.proof && previewArguments.contains("--video-print") {
+                  PictureProof(playback: playback)
                   .aspectRatio(16 / 9, contentMode: .fit)
                   .accessibilityIdentifier("picture-proof")
                 }
               }
             #endif
           .onChange(of: output.floating) {
-            if !output.floating && phase == .background { spotify.setActive(false) }
+            if !output.floating && phase == .background { playback.setActive(false) }
           }
         #else
           .background {
@@ -196,11 +196,11 @@
               true)
           }
         #endif
-        .onChange(of: spotify.connected && spotify.lyricsEnabled) {
-          if !spotify.connected || !spotify.lyricsEnabled { output.clear() }
+        .onChange(of: playback.connected && playback.lyricsEnabled) {
+          if !playback.connected || !playback.lyricsEnabled { output.clear() }
         }
-        .onChange(of: spotify.sequence.snapshot?.song) {
-          if spotify.sequence.snapshot == nil { output.feed = nil }
+        .onChange(of: playback.sequence.snapshot?.song) {
+          if playback.sequence.snapshot == nil { output.feed = nil }
         }
     }
   }
@@ -208,14 +208,14 @@
 
 #if os(iOS)
   private struct ExternalStage: ViewModifier {
-    let spotify: SpotifySession
+    let playback: ListeningSession
 
     @ViewBuilder func body(content: Content) -> some View {
       #if compiler(>=6.4)
         if #available(iOS 27, *) {
           content.sceneAccessory {
             ExternalNonInteractiveAccessory {
-              ProjectedStage(spotify: spotify)
+              ProjectedStage(playback: playback)
                 .onAppear { StageOutput.shared.external = true }
                 .onDisappear { StageOutput.shared.external = false }
             }

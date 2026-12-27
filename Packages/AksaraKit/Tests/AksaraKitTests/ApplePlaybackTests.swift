@@ -59,3 +59,32 @@ private func nativeTrack(_ seconds: Double, playing: Bool = true, length: Double
   #expect(page.entries[0].playlistEntryID != page.entries[1].playlistEntryID)
   #expect(page.next == 2)
 }
+
+@Test func nativeClockDrivesMatchedLyricsWithoutProviderIdentifiers() async throws {
+  let sample = try #require(nativeTrack(2.25))
+  let request = try LyricsLibrary.request(sample.song, appID: "fixture-id", version: "1.0")
+  let url = try #require(request.url)
+  let fields = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+  #expect(fields.map(\.name) == ["track_name", "artist_name", "album_name", "duration"])
+  #expect(fields.map(\.value) == ["Homeward", "Juniper", "Low Tide", "173.12"])
+  #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+  #expect(request.value(forHTTPHeaderField: "Music-User-Token") == nil)
+  #expect(request.value(forHTTPHeaderField: "Lrclib-App-Id") == "fixture-id")
+  let reply = Data(
+    #"{"trackName":"Homeward","artistName":"Juniper","albumName":"Low Tide","duration":173.12,"instrumental":false,"syncedLyrics":"[00:00.00]Dusk\n[00:03.00]A light on the pier"}"#
+      .utf8)
+  let library = LyricsLibrary { _ in .init(status: 200, data: reply) }
+  let match = try await library.lookup(sample.song, appID: "fixture-id")
+  let score = try #require(match.score)
+  let before = try #require(sample.position(at: 1_749_999))
+  let after = try #require(sample.position(at: 1_750_000))
+  #expect(score.indices(at: before) == [0])
+  #expect(score.indices(at: after) == [1])
+  let paused = try #require(nativeTrack(2.25, playing: false))
+  #expect(score.indices(at: try #require(paused.position(at: 3_000_000))) == [0])
+  let seek = try #require(nativeTrack(9))
+  #expect(score.indices(at: try #require(seek.position(at: 1_000_000))) == [1])
+  // A final line with no explicit end clears after eight seconds.
+  let breakTime = try #require(nativeTrack(11))
+  #expect(score.indices(at: try #require(breakTime.position(at: 1_000_000))).isEmpty)
+}

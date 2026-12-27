@@ -27,6 +27,16 @@ class ConfigurationTests(unittest.TestCase):
         template = Path(__file__).resolve().parents[2] / ".env.example"
         self.assertEqual(settings(template, {}), {})
 
+    def test_music_switch_fails_closed_and_can_be_overridden(self):
+        key = "AKSARA_APPLE_MUSIC"
+        self.env.write_text(key + "=YES\n")
+        self.assertEqual(settings(self.env, {}), {key: "YES"})
+        self.assertEqual(settings(self.env, {key: "NO"}), {key: "NO"})
+        self.assertEqual(settings(self.env, {key: ""}), {})
+        for value in ("true", "1", "Yes", "YES EXTRA", "$(OTHER)"):
+            with self.assertRaises(ValueError):
+                settings(self.env, {key: value})
+
     def test_preserves_leading_hyphen_and_only_accepts_known_keys(self):
         self.env.write_text("# local\nAKSARA_LRCLIB_APP_ID=-fixture_01\n"
                             "AKSARA_BUNDLE_PREFIX=org.example.aksara\n"

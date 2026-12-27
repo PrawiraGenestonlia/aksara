@@ -11,6 +11,7 @@ RULES = {
     "AKSARA_LRCLIB_APP_ID": r"[a-zA-Z0-9_-]{8,128}",
     "DEVELOPMENT_TEAM": r"[A-Z0-9]{10}",
     "AKSARA_BUNDLE_PREFIX": r"[a-zA-Z][a-zA-Z0-9-]*(?:\.[a-zA-Z0-9][a-zA-Z0-9-]*)+",
+    "AKSARA_APPLE_MUSIC": r"YES|NO",
 }
 
 
@@ -31,6 +32,8 @@ def settings(path, environ):
         value = environ.get(key, values.get(key, ""))
         if value:
             if not re.fullmatch(pattern, value):
+                if key == "AKSARA_APPLE_MUSIC":
+                    raise ValueError("Invalid AKSARA_APPLE_MUSIC. Use YES, NO or leave it blank.")
                 raise ValueError(f"Invalid {key}. Use a literal ID without quotes or spaces.")
             result[key] = value
     return result

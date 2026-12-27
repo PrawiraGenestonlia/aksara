@@ -26,7 +26,7 @@ To keep changes made in that worktree, use `git switch -c experiment/theatre-lig
 | Question | First files to read |
 | --- | --- |
 | Which app starts? | [Aksara.swift](../Apps/Streaming/Aksara.swift) is the common entry point. [Tools/project.py](../Tools/project.py) lists every source and resource used by each target. |
-| Which service owns the controls? | [ListeningSession.swift](../Apps/Streaming/ListeningSession.swift) selects one source for the shelf, player and Mac mini player. It discards responses from earlier selections and clears the lyric output when switching to Apple Music. |
+| Which service owns the controls? | [ListeningSession.swift](../Apps/Streaming/ListeningSession.swift) selects one source for the shelf, player, lyric clock, external displays and Mac mini player. It drops late responses and clears output on source changes. With Apple Music disabled, the app uses SpotifySession directly. |
 | How does Apple Music play? | [AppleMusicClient.swift](../Apps/Streaming/AppleMusicClient.swift) wraps MusicKit, preserves playlist entry identity and samples the native player while visible. [AppleMusicPreview.swift](../Apps/Streaming/AppleMusicPreview.swift) provides a silent player in Debug previews. |
 | How does a track change? | [SpotifySession.swift](../Apps/Streaming/SpotifySession.swift) polls, authorizes and controls the player. [PlaybackSequence.swift](../Packages/AksaraKit/Sources/AksaraKit/PlaybackSequence.swift) filters stale replies. [RecordPlayer.swift](../Apps/Streaming/RecordPlayer.swift) stages the swap. |
 | Where are the sleeves and speaker choices? | [CollectionView.swift](../Apps/Streaming/CollectionView.swift), [OutputPicker.swift](../Apps/Streaming/OutputPicker.swift) and [MusicLibrary.swift](../Packages/AksaraKit/Sources/AksaraKit/MusicLibrary.swift). |
@@ -112,9 +112,26 @@ bash Tools/world-proof.sh
 bash Tools/gallery.sh
 ```
 
-Build 30 passed 76 package tests, including native playback timing, duplicate playlist entries and service isolation. Run the phone and TV simulator tests named `testAppleMusic…` for source switching, remote playback, search, permission denial and subscription errors. These tests use a silent queue. They cannot verify a subscriber account or live audio. For manual testing, launch a Debug simulator with `--proof --apple-proof`. Add `--apple-unavailable` to check the error after a selection.
+Build 31 passed 77 package tests, including native playback timing, lyric matching, duplicate playlist entries and service isolation. Test both settings of [the Apple Music build flag](Setup.md#apple-music) on the phone and TV simulators. Pass the setting directly to `xcodebuild` for a single run without editing local preferences.
 
-To check the signed Mac App ID in Debug, use `open -nW --stdout "$PWD/.artifacts/music-check.log" /path/to/AksaraMac.app --args --check-music-service`. Use the built app bundle so macOS can identify the permission requester. Append `--request-music-access` only when the person at the Mac wants the permission prompt. The log reports the developer service result without printing a token, requesting library data or starting playback. See [setup](Setup.md#apple-music) if it fails.
+| Build setting | What to check |
+| --- | --- |
+| `AKSARA_APPLE_MUSIC=NO` (default) | Run `testAppleMusicDisabled` and the Spotify player tests. Check the built app for the absence of `NSAppleMusicUsageDescription` and a MusicKit framework dependency. For Debug builds inspect the executable and its debug dylib. |
+| `AKSARA_APPLE_MUSIC=YES` | Run the enabled `testAppleMusic…` tests. Check switching services, remote navigation, lyric views, skip, search, denied permission and subscription errors. |
+
+The enabled Debug simulator uses a silent queue with `--proof --apple-proof`. Add `--apple-playing` to join a track in progress or `--apple-unavailable` to test a failed selection. [TimingDesk.swift](../Apps/Streaming/TimingDesk.swift) supplies original timed text through a simulated LRCLIB response. This exercises request construction, matching and rendering without streaming audio or testing a subscriber account.
+
+After `bash Tools/build.sh Mac Phone TV`, verify the finished apps independently of your local configuration. The check reads each bundle’s privacy key and linked frameworks. It also checks that Drive stays independent of MusicKit. Use `--expect YES` only for an intentionally enabled build.
+
+```sh
+products=.artifacts/DerivedData/Build/Products
+python3 Tools/check-music-build.py --expect NO \
+  "$products/Debug/AksaraMac.app" \
+  "$products/Debug-iphonesimulator/AksaraPhone.app" \
+  "$products/Debug-appletvsimulator/AksaraTV.app"
+```
+
+To check the signed Mac App ID in a MusicKit-enabled Debug build, use `open -nW --stdout "$PWD/.artifacts/music-check.log" /path/to/AksaraMac.app --args --check-music-service`. Use the built app bundle so macOS can identify the permission requester. Append `--request-music-access` only when the person at the Mac wants the permission prompt. The log reports the developer service result without printing a token, requesting library data or starting playback. See [setup](Setup.md#apple-music) if it fails.
 
 Build 29 passed 73 package tests. To reproduce the line transition check, run `bash Tools/ink-proof.sh` after building the Mac app. It renders 26,910 frames across three screen shapes, including 7,020 pairs sampled just before and after the gesture switch and the start of the exit. Each pair spans 20 microseconds. A change in glyph coverage greater than 0.5% of the original ink flags a jump. The build 29 run found zero jumps, missing poses or bezel violations.
 

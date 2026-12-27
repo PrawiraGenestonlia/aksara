@@ -1,6 +1,47 @@
 import AksaraKit
 import SwiftUI
 
+/// Automatic matches and manual corrections must use the same transport.
+@MainActor enum LyricSource {
+  #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+    private static var silent: Bool {
+      previewArguments.contains("--proof") || previewArguments.contains("--apple-proof")
+    }
+    private static let fixture = LyricsLibrary.simulated { request in
+      guard let url = request.url,
+        let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+      else { throw LyricsLibrary.Failure.invalid }
+      let fields = Dictionary(
+        uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+      let title = fields["track_name"] ?? ""
+      let opening =
+        title == "Quiet Crossing" ? "The ferry turns to silver" : "A ripple on the water"
+      let row: [String: Any] = [
+        "id": 7, "trackName": title, "artistName": fields["artist_name"] ?? "",
+        "albumName": fields["album_name"] ?? "Harbour", "instrumental": false,
+        "duration": Double(fields["duration"] ?? "") ?? 186,
+        "syncedLyrics":
+          "[00:00.00]\(opening)\n[00:06.00]Fold the moon into the tide\n[00:12.00]The last boat slips away\n[00:20.00]Lanterns drift across the bay\n[00:32.00]Carry the light\n[00:46.00]Follow the current",
+      ]
+      if parts.path == "/api/search" { return try JSONSerialization.data(withJSONObject: [row]) }
+      return try JSONSerialization.data(withJSONObject: row)
+    }
+  #endif
+
+  static var library: LyricsLibrary {
+    #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+      if silent { return fixture }
+    #endif
+    return .shared
+  }
+  static var appID: String {
+    #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+      if silent { return "silent-preview" }
+    #endif
+    return Bundle.main.object(forInfoDictionaryKey: "AksaraLyricsAppID") as? String ?? ""
+  }
+}
+
 struct RecordingPicker: View {
   let track: PlayingTrack
   let use: (LyricsLibrary.Alternative?) -> Void
@@ -49,8 +90,7 @@ struct RecordingPicker: View {
           defer { searching = false }
           report = ""
           do {
-            let id = Bundle.main.object(forInfoDictionaryKey: "AksaraLyricsAppID") as? String ?? ""
-            rows = try await LyricsLibrary.shared.alternatives(track.song, appID: id)
+            rows = try await LyricSource.library.alternatives(track.song, appID: LyricSource.appID)
             if rows.isEmpty { report = "No other timed versions found." }
           } catch {
             if !Task.isCancelled { report = "Couldn’t load versions from LRCLIB. Try again later." }

@@ -89,10 +89,13 @@ private enum Order: String, CaseIterable {
       next = result.next
     } catch {
       guard !Task.isCancelled, generation == request, start == offset else { return }
-      self.error =
-        (error as? MusicProblem)?.localizedDescription
-        ?? (error as? SpotifySession.Problem)?.localizedDescription
-        ?? "Couldn’t load these records."
+      #if AKSARA_APPLE_MUSIC
+        if let error = error as? MusicProblem {
+          self.error = error.localizedDescription
+          return
+        }
+      #endif
+      self.error = (error as? SpotifySession.Problem)?.localizedDescription ?? "Couldn’t load these records."
     }
   }
   func visible(in releases: [Release], favorites: Set<String> = [], only: Bool = false) -> [Int] {

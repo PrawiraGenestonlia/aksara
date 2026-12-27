@@ -40,7 +40,7 @@ import SwiftUI
   var body: some Scene {
     #if os(macOS)
       Window("Aksara", id: "player") {
-        #if DEBUG
+        #if DEBUG && AKSARA_APPLE_MUSIC
           if CommandLine.arguments.contains("--check-music-service") {
             Text("Checking MusicKit…").task { await AppleMusicClient.checkService() }
           } else {
@@ -120,7 +120,7 @@ struct StreamHome: View {
     #if os(tvOS)
       false
     #else
-      !session.isApple && StageOutput.shared.presenting
+      session.lyricsEnabled && StageOutput.shared.presenting
     #endif
   }
 
@@ -309,7 +309,7 @@ struct StreamHome: View {
   var body: some View {
     navigationLayer
       #if !os(tvOS)
-        .modifier(OutputLifecycle(spotify: spotify))
+        .modifier(OutputLifecycle(playback: session))
       #endif
       .task { await LetterView.prepare() }
       .modifier(
@@ -435,18 +435,25 @@ struct Welcome: View {
             AksaraMark().frame(width: mark, height: mark)
             if wide { Spacer().frame(height: mark * 0.32) } else { Spacer() }
           }
-          Text("Choose how to listen")
+          #if AKSARA_APPLE_MUSIC
+            let invitationTitle = "Choose how to listen"
+          #else
+            let invitationTitle = "Listen with Spotify"
+          #endif
+          Text(invitationTitle)
             .font(television ? .system(size: 28, weight: .medium) : .headline)
             .foregroundStyle(ink.opacity(0.84)).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true).padding(.bottom, television ? 34 : 18)
           VStack(spacing: television ? 24 : 12) {
             Connection(spotify: spotify).disabled(session.requesting)
-            if !spotify.busy {
-              AppleConnection(session: session)
-              Text("Spotify includes synced lyrics. Apple Music uses the vinyl player.")
-                .font(.callout).foregroundStyle(ink.opacity(0.8))
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            }
+            #if AKSARA_APPLE_MUSIC
+              if !spotify.busy {
+                AppleConnection(session: session)
+                Text("Synced lyrics use song details to find a match on LRCLIB.")
+                  .font(.callout).foregroundStyle(ink.opacity(0.8))
+                  .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+              }
+            #endif
           }.frame(maxWidth: wide ? max(286, box.size.width * 0.44) : .infinity)
           if !spotify.busy {
             Button {
@@ -592,29 +599,32 @@ struct Connection: View {
   }
 }
 
-struct AppleConnection: View {
-  let session: ListeningSession
-  var inSettings = false
-  var body: some View {
-    VStack(spacing: 9) {
-      let connect = Button {
-        Task { await session.chooseAppleMusic() }
-      } label: {
-        Label(session.requesting ? "Connecting…" : "Use Apple Music", systemImage: "music.note")
-          .font(television ? .system(size: 33, weight: .semibold) : .headline)
-          .frame(minHeight: television ? 52 : 46)
-          .padding(.horizontal, television ? 0 : 18)
-      }
-      .accessibilityIdentifier("choose-apple-music")
-      .disabled(session.requesting || session.sending || session.spotify.busy)
-      if inSettings { connect } else { connect.primaryActionStyle() }
-      if let message = session.accessMessage {
-        Text(message).font(.callout).multilineTextAlignment(.center).fixedSize(
-          horizontal: false, vertical: true)
+#if AKSARA_APPLE_MUSIC
+  struct AppleConnection: View {
+    let session: ListeningSession
+    var inSettings = false
+    var body: some View {
+      VStack(spacing: 9) {
+        let connect = Button {
+          Task { await session.chooseAppleMusic() }
+        } label: {
+          Label(session.requesting ? "Connecting…" : "Use Apple Music", systemImage: "music.note")
+            .font(television ? .system(size: 33, weight: .semibold) : .headline)
+            .frame(minHeight: television ? 52 : 46)
+            .padding(.horizontal, television ? 0 : 18)
+        }
+        .accessibilityIdentifier("choose-apple-music")
+        .disabled(session.requesting || session.sending || session.spotify.busy)
+        if inSettings { connect } else { connect.primaryActionStyle() }
+        if let message = session.accessMessage {
+          Text(message).font(.callout).multilineTextAlignment(.center).fixedSize(
+            horizontal: false, vertical: true)
+        }
       }
     }
   }
-}
+
+#endif
 
 struct Preferences: View {
   let session: ListeningSession
@@ -630,50 +640,48 @@ struct Preferences: View {
   var body: some View {
     NavigationStack {
       Form {
-        Section {
-          if session.isApple {
-            Label("Apple Music", systemImage: "checkmark.circle.fill")
-            Button {
-              session.chooseSpotify()
-              dismiss()
-            } label: {
-              Label(
-                spotify.connected ? "Use Spotify" : "Choose another source",
-                systemImage: "headphones")
-            }.accessibilityIdentifier("choose-spotify").disabled(session.sending)
-          } else {
-            Label("Spotify", systemImage: "checkmark.circle.fill")
-            AppleConnection(session: session, inSettings: true)
-          }
-        } header: {
-          Text("Music source")
-        } footer: {
-          Text(
-            "Apple Music plays on this device with the vinyl player. Synced lyrics and scenes are available with Spotify."
-          )
-        }
-        if session.isApple {
+        #if AKSARA_APPLE_MUSIC
           Section {
-            Toggle("Reduce motion", isOn: $still)
-          }
-        } else {
-          Section {
-            Toggle(
-              "Show lyrics",
-              isOn: Binding(get: { spotify.lyricsEnabled }, set: { spotify.enableLyrics($0) }))
-            if spotify.lyricsEnabled {
-              Toggle("Larger lyrics", isOn: $larger)
-              Toggle("Match art to lyrics", isOn: $automatic)
+            if session.isApple {
+              Label("Apple Music", systemImage: "checkmark.circle.fill")
+              Button {
+                session.chooseSpotify()
+                dismiss()
+              } label: {
+                Label(
+                  spotify.connected ? "Use Spotify" : "Choose another source",
+                  systemImage: "headphones")
+              }.accessibilityIdentifier("choose-spotify").disabled(session.sending)
+            } else {
+              Label("Spotify", systemImage: "checkmark.circle.fill")
+              AppleConnection(session: session, inSettings: true)
             }
-            #if os(tvOS)
-              Toggle("Show controls when music starts", isOn: $keepControls)
-            #endif
-            Toggle("Reduce motion", isOn: $still)
+          } header: {
+            Text("Music source")
           } footer: {
             Text(
-              "To find lyrics, Aksara shares the song title, artist, album and length with LRCLIB. Art is chosen on this device."
+              "Apple Music uses this device’s player. Spotify can follow playback on another speaker."
             )
           }
+        #endif
+        Section {
+          Toggle(
+            "Show lyrics",
+            isOn: Binding(get: { session.lyricsEnabled }, set: { session.enableLyrics($0) }))
+          if session.lyricsEnabled {
+            Toggle("Larger lyrics", isOn: $larger)
+            Toggle("Match art to lyrics", isOn: $automatic)
+          }
+          #if os(tvOS)
+            Toggle("Show controls when music starts", isOn: $keepControls)
+          #endif
+          Toggle("Reduce motion", isOn: $still)
+        } footer: {
+          Text(
+            "When lyrics are on, Aksara sends the song title, artist, album and length to LRCLIB. Art is chosen on this device."
+          )
+        }
+        if !session.isApple {
           #if os(iOS)
             Section {
               NavigationLink {

@@ -1,4 +1,4 @@
-#if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+#if AKSARA_APPLE_MUSIC && DEBUG && (targetEnvironment(simulator) || REHEARSAL)
   import AksaraKit
   import Foundation
   import MusicKit
@@ -20,6 +20,15 @@
     private var playing = false
     private var shuffle = false
     private var mode = PlaybackCommand.RepeatMode.off
+
+    init() {
+      if previewArguments.contains("--apple-playing") {
+        index = 1
+        album = "Harbour"
+        started = uptime()
+        playing = true
+      }
+    }
 
     private func item(_ i: Int, _ shelf: Shelf = .songs) -> Release {
       let name = titles[i % titles.count]

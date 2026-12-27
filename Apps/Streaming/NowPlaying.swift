@@ -152,7 +152,7 @@ struct NowPlaying: View {
         return previewArguments.contains("--tour") ? ScenePreview.sample : previewScore
       }
     #endif
-    guard session.lyricsEnabled else { return nil }
+    guard session.lyricsEnabled, track.source == session.source else { return nil }
     return picked?.result.score ?? (matched == track.song ? result?.score : nil)
   }
   private var position: Micros? {
@@ -197,7 +197,7 @@ struct NowPlaying: View {
   #if !os(tvOS)
     var projectionOnly = false
     private var outputFeed: StageFeed? {
-      guard session.lyricsEnabled else { return nil }
+      guard session.lyricsEnabled, track.source == session.source else { return nil }
       var feed = StageFeed(
         song: track.song, score: score, style: performance(at: position ?? 0), mode: mode,
         shift: Micros(delay * 1000), arrived: arrived, revealed: revealAt, still: !motion,
@@ -211,52 +211,32 @@ struct NowPlaying: View {
     private var projectionOnly: Bool { false }
   #endif
   private var song: Recording? {
-    session.lyricsEnabled && track.source == .spotify ? track.song : nil
+    session.lyricsEnabled && track.source == session.source ? track.song : nil
   }
   private var playCommand: PlaybackCommand { track.playing ? .pause : .play }
   private var motion: Bool { !reduce && !still }
 
   private var following: Bool { reading && score != nil }
   private var plain: Bool { reading && result != nil && matched == song && score == nil }
-  private var canHide: Bool { session.isApple || (session.lyricsEnabled && !plain) }
+  private var canHide: Bool { session.lyricsEnabled && !plain }
   private var introOnly: Bool { score == nil && session.lyricsEnabled && !plain }
   private func showStage() {
     if options { options = false } else if hidden || canHide { hidden.toggle() }
   }
-  /// The Apple Music surface is a transport with a vinyl position indicator.
-  /// It has no lyric lookup, artwork analysis or projected stage.
-  private var turntable: some View {
-    let swap = session.sequence.change
-    return TimelineView(
-      .animation(minimumInterval: motion && (track.playing || swap != nil) ? 1 / 30.0 : 0.25)
-    ) { _ in
-      let host = uptime()
-      ZStack {
-        RecordWall()
-        Instrumental(
-          track: track, position: position ?? 0, visibility: 1, still: !motion, lowLight: false,
-          controls: !hidden, exchange: RecordMotion(swap, at: host, still: !motion),
-          outgoing: swap?.outgoing, sleeve: swap?.sleeve ?? recordTint, waiting: changing)
-      }
-    }
-  }
-
   @ViewBuilder private var performanceLayer: some View {
-    Group {
-      if session.isApple { turntable } else { lyricStage }
-    }
-    .ignoresSafeArea()
-    #if os(tvOS)
-      .contentShape(Rectangle()).focusable(hidden).focusEffectDisabled()
-      .focused($focus, equals: .stage)
-      .onTapGesture { if hidden { hidden = false } }
-      .onMoveCommand { direction in
-        if hidden && (direction == .down || direction == .up) { hidden = false }
-      }
-      .accessibilityHint(hidden ? "Select to show controls" : "")
-    #else
-      .contentShape(Rectangle()).onTapGesture(perform: showStage)
-    #endif
+    lyricStage
+      .ignoresSafeArea()
+      #if os(tvOS)
+        .contentShape(Rectangle()).focusable(hidden).focusEffectDisabled()
+        .focused($focus, equals: .stage)
+        .onTapGesture { if hidden { hidden = false } }
+        .onMoveCommand { direction in
+          if hidden && (direction == .down || direction == .up) { hidden = false }
+        }
+        .accessibilityHint(hidden ? "Select to show controls" : "")
+      #else
+        .contentShape(Rectangle()).onTapGesture(perform: showStage)
+      #endif
   }
 
   @ViewBuilder private var lyricStage: some View {
@@ -441,7 +421,7 @@ struct NowPlaying: View {
       }
       .task(id: track.song) {
         if let sleeve = session.sequence.change?.sleeve { recordTint = sleeve }
-        guard !session.isApple, track.source == .spotify else { return }
+        guard track.source == session.source else { return }
         if sampledSong == track.song && sampled != nil { return }
         var style = StageDesign(song: track.song)
         style.select(nil, avoiding: [])
@@ -473,7 +453,7 @@ struct NowPlaying: View {
           song: track.song, cover: sampledSong, score: score?.seed, match: picked?.id,
           automatic: automatic)
       ) {
-        guard !session.isApple, track.source == .spotify else { return }
+        guard track.source == session.source else { return }
         let loaded = sampledSong == track.song
         let base = (loaded ? sampled : nil) ?? StageDesign(song: track.song)
         let current = score
@@ -532,10 +512,12 @@ struct NowPlaying: View {
         failure = nil
         guard let song else { return }
         do {
-          if attempt > 0 { await LyricsLibrary.shared.clear() }
-          let appID = Bundle.main.object(forInfoDictionaryKey: "AksaraLyricsAppID") as? String ?? ""
-          let found = try await LyricsLibrary.shared.lookup(song, appID: appID)
+          if attempt > 0 { await LyricSource.library.clear() }
+          let found = try await LyricSource.library.lookup(song, appID: LyricSource.appID)
           try Task.checkCancellation()
+          guard session.lyricsEnabled, session.sequence.snapshot?.song == song,
+            track.source == session.source
+          else { return }
           readyAt = uptime()
           matched = song
           result = found
@@ -596,15 +578,13 @@ struct NowPlaying: View {
         )
         .font(.callout).foregroundStyle(ivory).padding(.bottom, 12)
       }
-    } else if session.isApple {
-      Spacer(minLength: 0)
     } else if !session.lyricsEnabled {
       Spacer()
       VStack(spacing: 14) {
         Text("Show lyrics with your music").font(.title2.bold())
         Text("Look up each song on LRCLIB by title, artist, album and length.")
           .font(.subheadline).opacity(0.83)
-        Button("Show lyrics") { session.spotify.enableLyrics(true) }.primaryActionStyle()
+        Button("Show lyrics") { session.enableLyrics(true) }.primaryActionStyle()
       }.multilineTextAlignment(.center).padding()
       Spacer()
     } else if plain, let result {
@@ -737,25 +717,8 @@ struct NowPlaying: View {
     let gap: CGFloat = television ? 24 : wide ? 8 : 0
     return HStack(spacing: gap) {
       HStack(spacing: gap) {
-        if session.isApple {
-          key("shuffle", "Shuffle", .shuffle(!track.shuffle), on: track.shuffle)
-            #if os(tvOS)
-              .focused($focus, equals: .view)
-            #endif
-          key(
-            track.repeatMode == .track ? "repeat.1" : "repeat", "Repeat",
-            .repeatMode(track.repeatMode.next), on: track.repeatMode != .off
-          )
-          .accessibilityValue(
-            track.repeatMode == .off ? "Off" : track.repeatMode == .track ? "One" : "All"
-          )
-          #if os(tvOS)
-            .focused($focus, equals: .lyrics)
-          #endif
-        } else {
-          viewButton(wide: wide, roomy: roomy)
-          lyricsButton(wide: wide, roomy: roomy)
-        }
+        viewButton(wide: wide, roomy: roomy)
+        lyricsButton(wide: wide, roomy: roomy)
       }.frame(maxWidth: .infinity, alignment: .leading)
       key("backward.end.fill", "Previous", .previous)
         #if os(tvOS)
@@ -790,7 +753,7 @@ struct NowPlaying: View {
           .focused($focus, equals: .more)
         #endif
         .accessibilityLabel("Playback options").accessibilityHint(
-          session.isApple ? "Skip ten seconds and settings" : "Shuffle, repeat and settings"
+          "Shuffle, repeat and settings"
         )
         .help("Playback options")
         expand(wide: wide, roomy: roomy)
@@ -808,7 +771,7 @@ struct NowPlaying: View {
     VStack(spacing: television ? 12 : 2) {
       #if !os(tvOS)
         if !lyricTools && session.lyricsEnabled {
-          DisplayControls(spotify: session.spotify, options: $options, hidden: $hidden)
+          DisplayControls(playback: session, options: $options, hidden: $hidden)
           Divider().overlay(ivory.opacity(0.18))
         }
       #endif
@@ -865,13 +828,15 @@ struct NowPlaying: View {
           }.tabStyle().accessibilityLabel("Wrong lyrics?").help("Choose another recording")
           if !wide { Spacer(minLength: 3) }
         } else {
-          if !session.isApple {
-            key("shuffle", "Shuffle", .shuffle(!track.shuffle), on: track.shuffle)
-            key(
-              track.repeatMode == .track ? "repeat.1" : "repeat", "Repeat",
-              .repeatMode(track.repeatMode.next), on: track.repeatMode != .off)
-          }
-          if session.isApple || television {
+          key("shuffle", "Shuffle", .shuffle(!track.shuffle), on: track.shuffle)
+            .accessibilityValue(track.shuffle ? "On" : "Off")
+          key(
+            track.repeatMode == .track ? "repeat.1" : "repeat", "Repeat",
+            .repeatMode(track.repeatMode.next), on: track.repeatMode != .off
+          )
+          .accessibilityValue(
+            track.repeatMode == .off ? "Off" : track.repeatMode == .track ? "One" : "All")
+          if television || (session.isApple && (wide || roomy)) {
             key("gobackward.10", "Back ten seconds", .seek(max(0, (position ?? 0) - 10_000_000)))
             key(
               "goforward.10", "Forward ten seconds",
@@ -944,12 +909,11 @@ struct NowPlaying: View {
     private var focusHint: String {
       switch focus {
       case .view:
-        session.isApple
-          ? "Shuffle" : reading ? "Return to " + mode.rawValue : "Switch to " + mode.next.rawValue
-      case .lyrics: session.isApple ? "Repeat" : "Sing along  ·  Timing  ·  Wrong lyrics?"
+        reading ? "Return to " + mode.rawValue : "Switch to " + mode.next.rawValue
+      case .lyrics: "Sing along  ·  Timing  ·  Wrong lyrics?"
       case .expand: "Hide controls  ·  Select to bring them back"
       case .more:
-        session.isApple ? "Skip ten seconds  ·  Settings" : "Shuffle  ·  Repeat  ·  Settings"
+        "Shuffle  ·  Repeat  ·  Settings"
       case .previous: "Previous"
       case .next: "Next"
       default: ""

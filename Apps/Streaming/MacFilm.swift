@@ -28,12 +28,12 @@
       return true
     }
 
-    func paint(_ spotify: SpotifySession, _ buffer: CVPixelBuffer, at time: Micros?) -> Bool {
+    func paint(_ playback: ListeningSession, _ buffer: CVPixelBuffer, at time: Micros?) -> Bool {
       let feed = StageOutput.shared.feed
       func fallback() -> Bool {
-        draw(PocketPrint(spotify: spotify, feed: feed, presentationTime: time), into: buffer)
+        draw(PocketPrint(playback: playback, feed: feed, presentationTime: time), into: buffer)
       }
-      guard let feed, let now = time ?? feed.time(spotify), let score = feed.score,
+      guard let feed, let now = time ?? feed.time(playback), let score = feed.score,
         !feed.reading, !feed.still, LetterView.available
       else { return fallback() }
       let active = score.indices(at: now)
@@ -100,7 +100,7 @@
   }
 
   struct AirPlayControl: View {
-    let spotify: SpotifySession
+    let playback: ListeningSession
     let cast: MacAirPlay
     var body: some View {
       HStack(spacing: 6) {
@@ -119,7 +119,7 @@
           }.tabStyle().accessibilityLabel("Stop AirPlay").help("Stop sending lyrics")
         } else {
           Button {
-            cast.start(spotify)
+            cast.start(playback)
           } label: {
             Label("AirPlay", systemImage: "airplayvideo").frame(minHeight: 44)
           }.tabStyle().help("Prepare the lyrics video for AirPlay")
@@ -129,13 +129,13 @@
   }
 
   /// AVRoutePickerView routes a playable video asset on macOS. Keep at most
-  /// two short silent movies queued, restarting at Spotify's clock on a seek.
+  /// two short silent movies queued, restarting at the selected player’s clock on a seek.
   @MainActor @Observable final class MacAirPlay {
     let player = AVQueuePlayer()
     private(set) var running = false
     private(set) var ready = false
     private var task: Task<Void, Never>?
-    private weak var session: SpotifySession?
+    private weak var session: ListeningSession?
     private var film = MacFilm()
     private var clips = [Clip]()
     private struct Clip {
@@ -154,10 +154,10 @@
       player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     }
 
-    func start(_ spotify: SpotifySession) {
-      guard !running, let feed = StageOutput.shared.feed, feed.time(spotify) != nil else { return }
-      session = spotify
-      spotify.visible("lyrics-screen", true)
+    func start(_ playback: ListeningSession) {
+      guard !running, let feed = StageOutput.shared.feed, feed.time(playback) != nil else { return }
+      session = playback
+      playback.visible("lyrics-screen", true)
       let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("Aksara-Video-" + UUID().uuidString, isDirectory: true)
       running = true
@@ -166,10 +166,10 @@
           try FileManager.default.createDirectory(
             at: dir, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
-          try await play(spotify, directory: dir)
+          try await play(playback, directory: dir)
         } catch {
           if !Task.isCancelled {
-            spotify.feedback = "Couldn’t prepare the AirPlay video. Try again from the player."
+            playback.feedback = "Couldn’t prepare the AirPlay video. Try again from the player."
             stop()
           }
         }
@@ -197,7 +197,7 @@
       session = nil
     }
 
-    private func play(_ spotify: SpotifySession, directory: URL) async throws {
+    private func play(_ playback: ListeningSession, directory: URL) async throws {
       var last: StageFeed?
       var wasRouted = false
       var lastCorrection: Micros = 0
@@ -217,7 +217,7 @@
           return
         }
         if StageOutput.shared.external != routed { StageOutput.shared.external = routed }
-        guard let feed = StageOutput.shared.feed, let now = feed.time(spotify) else {
+        guard let feed = StageOutput.shared.feed, let now = feed.time(playback) else {
           if !clips.isEmpty { clear() }
           last = nil
           try await Task.sleep(for: .milliseconds(120))
@@ -231,7 +231,7 @@
           try? FileManager.default.removeItem(at: first.url)
           clips.removeFirst()
         }
-        let playing = spotify.track?.playing == true
+        let playing = playback.track?.playing == true
         if let clip = clips.first {
           if clip.item.status == .failed { throw Failure.video }
           if clip.item.status == .readyToPlay {
@@ -256,9 +256,9 @@
         {
           let start = clips.last.map { $0.start + duration } ?? now
           let url = directory.appendingPathComponent(UUID().uuidString + ".mp4")
-          let success = try await write(url, start: start, feed: feed, spotify: spotify)
+          let success = try await write(url, start: start, feed: feed, playback: playback)
           try Task.checkCancellation()
-          guard success, StageOutput.shared.feed == feed, feed.time(spotify) != nil else {
+          guard success, StageOutput.shared.feed == feed, feed.time(playback) != nil else {
             try? FileManager.default.removeItem(at: url)
             continue
           }
@@ -271,7 +271,7 @@
       }
     }
 
-    private func write(_ url: URL, start: Micros, feed: StageFeed, spotify: SpotifySession)
+    private func write(_ url: URL, start: Micros, feed: StageFeed, playback: ListeningSession)
       async throws -> Bool
     {
       let writer = try AVAssetWriter(url: url, fileType: .mp4)
@@ -303,7 +303,7 @@
       let began = uptime()
       for frame in 0..<(fps * Int(duration / 1_000_000)) {
         try Task.checkCancellation()
-        guard StageOutput.shared.feed == feed, feed.time(spotify) != nil else { return false }
+        guard StageOutput.shared.feed == feed, feed.time(playback) != nil else { return false }
         if player.isExternalPlaybackActive && !StageOutput.shared.external {
           StageOutput.shared.external = true
         }
@@ -316,7 +316,7 @@
           var pixel: CVPixelBuffer?
           guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixel) == kCVReturnSuccess,
             let pixel,
-            film.paint(spotify, pixel, at: start + Micros(frame) * 1_000_000 / Micros(fps))
+            film.paint(playback, pixel, at: start + Micros(frame) * 1_000_000 / Micros(fps))
           else { return false }
           return adaptor.append(pixel, withPresentationTime: pts)
         }

@@ -17,44 +17,93 @@ final class RemoteTests: XCTestCase {
     XCTAssertTrue(target.wait(for: \.hasFocus, toEqual: true, timeout: 2), app.debugDescription)
   }
 
-  func testAppleMusicRemote() async throws {
-    continueAfterFailure = false
-    let app = XCUIApplication()
-    app.launchArguments = ["--proof", "--welcome"]
-    app.launch()
-    move(app, to: "choose-apple-music", dir: .down)
-    capture("SourceTV")
-    remote.press(.select)
-    XCTAssertTrue(
-      app.buttons["Homeward Mix, Juniper"].waitForExistence(timeout: 7), app.debugDescription)
-    XCTAssertFalse(app.buttons["Choose speaker"].exists)
-    move(app, to: "Playlists", dir: .left)
-    remote.press(.right)
-    remote.press(.select)
-    XCTAssertTrue(app.buttons["Homeward, Juniper"].waitForExistence(timeout: 5))
-    remote.press(.down)
-    move(app, to: "Homeward, Juniper", dir: .left)
-    capture("MusicShelfTV")
-    remote.press(.select)
-    XCTAssertTrue(app.buttons["Play album"].wait(for: \.hasFocus, toEqual: true, timeout: 5))
-    remote.press(.select)
-    XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 6), app.debugDescription)
-    XCTAssertFalse(app.buttons["Lyrics"].exists)
-    XCTAssertTrue(app.buttons["Shuffle"].exists)
-    try await Task.sleep(for: .seconds(1))
-    capture("TurntableTV")
-    remote.press(.playPause)
-    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
-    remote.press(.playPause)
-    XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
-    move(app, to: "Next", dir: .right)
-    remote.press(.select)
-    XCTAssertTrue(
-      app.buttons.matching(NSPredicate(format: "value == %@", "Quiet Crossing, Quiet Houses"))
-        .firstMatch.waitForExistence(timeout: 5))
-    remote.press(.menu)
-    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 4))
-  }
+  #if AKSARA_APPLE_MUSIC
+    func testAppleMusicRemote() async throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--welcome", "--initial-gallery", "--controls"]
+      app.launch()
+      move(app, to: "choose-apple-music", dir: .down)
+      capture("SourceTV")
+      remote.press(.select)
+      XCTAssertTrue(
+        app.buttons["Homeward Mix, Juniper"].waitForExistence(timeout: 7), app.debugDescription)
+      XCTAssertFalse(app.buttons["Choose speaker"].exists)
+      move(app, to: "Playlists", dir: .left)
+      remote.press(.right)
+      remote.press(.select)
+      XCTAssertTrue(app.buttons["Homeward, Juniper"].waitForExistence(timeout: 5))
+      remote.press(.down)
+      move(app, to: "Homeward, Juniper", dir: .left)
+      capture("MusicShelfTV")
+      remote.press(.select)
+      XCTAssertTrue(app.buttons["Play album"].wait(for: \.hasFocus, toEqual: true, timeout: 5))
+      remote.press(.select)
+      XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 6), app.debugDescription)
+      XCTAssertTrue(app.buttons["Lyrics"].exists)
+      let ink = app.descendants(matching: .any)["kinetic-ink"].firstMatch
+      XCTAssertTrue(
+        ink.wait(for: \.label, toEqual: "A ripple on the water", timeout: 5), app.debugDescription)
+      try await Task.sleep(for: .seconds(1))
+      capture("AppleGalleryTV")
+      remote.press(.playPause)
+      XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+      move(app, to: "View · Gallery", dir: .left)
+      for view in ["World", "Midnight", "Gallery"] {
+        remote.press(.select)
+        XCTAssertTrue(
+          app.buttons["View · " + view].wait(for: \.hasFocus, toEqual: true, timeout: 4))
+        XCTAssertEqual(ink.label, "A ripple on the water")
+        capture("Apple" + view)
+      }
+      remote.press(.right)
+      XCTAssertTrue(app.buttons["Lyrics"].hasFocus)
+      remote.press(.select)
+      XCTAssertTrue(app.buttons["Sing along"].wait(for: \.hasFocus, toEqual: true, timeout: 5))
+      XCTAssertTrue(app.buttons["Earlier"].exists)
+      remote.press(.menu)
+      remote.press(.playPause)
+      XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+      move(app, to: "Next", dir: .right)
+      remote.press(.select)
+      XCTAssertTrue(
+        app.buttons.matching(NSPredicate(format: "value == %@", "Quiet Crossing, Quiet Houses"))
+          .firstMatch.waitForExistence(timeout: 5))
+      XCTAssertTrue(
+        ink.wait(for: \.label, toEqual: "The ferry turns to silver", timeout: 5),
+        app.debugDescription)
+      remote.press(.menu)
+      XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 4))
+    }
+
+    func testAppleMusicJoinsPlayingTrack() {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = [
+        "--proof", "--apple-proof", "--apple-playing", "--idle-audit", "--initial-gallery",
+        "-keepControls", "NO",
+      ]
+      app.launch()
+      let stage = app.descendants(matching: .any)["kinetic-ink"].firstMatch
+      XCTAssertTrue(stage.waitForExistence(timeout: 10), app.debugDescription)
+      XCTAssertTrue(app.buttons["Hide controls"].waitForNonExistence(timeout: 3))
+      XCTAssertTrue(
+        app.descendants(matching: .any)["Idle disabled"].firstMatch.waitForExistence(timeout: 5))
+      capture("AppleFocusTV")
+      remote.press(.select)
+      XCTAssertTrue(app.buttons["Lyrics"].waitForExistence(timeout: 5))
+    }
+  #else
+    func testAppleMusicDisabled() {
+      let app = XCUIApplication()
+      app.launchArguments = [
+        "--proof", "--welcome", "--apple-proof", "-musicSource", "Apple Music",
+      ]
+      app.launch()
+      XCTAssertTrue(app.buttons["Connect Spotify"].waitForExistence(timeout: 8))
+      XCTAssertFalse(app.buttons["choose-apple-music"].exists)
+    }
+  #endif
 
   func testFirstListen() async throws {
     continueAfterFailure = false

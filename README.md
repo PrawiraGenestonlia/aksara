@@ -4,15 +4,15 @@ A lyrics viewer for the living room, built with SwiftUI and Metal for **Apple TV
 
 ![Velvet Theatre on Apple TV. The words “Carry the light” hang above a grand piano and reflect across the floorboards.](Docs/Images/velvet-theatre.jpg)
 
-**Build 30** · [Try the simulator](#try-it-without-an-account) · [Set up a device](Docs/Setup.md) · [Find your way around the code](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
+**Build 31** · [Try the simulator](#try-it-without-an-account) · [Set up a device](Docs/Setup.md) · [Find your way around the code](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
 
-Build 30 adds a second music source. **Spotify** keeps the synced lyrics and 65 paired scenes from build 29. **Apple Music** brings its library, catalog search and native playback to the vinyl player. Switch services from **Settings → Music source** on each device.
+Spotify and the optional Apple Music player share one lyrics engine. Both use LRCLIB for timed lines and the same 65 pairs of Gallery and World scenes. **Apple Music is off by default.** One [build setting](Docs/Setup.md#apple-music) controls it across all three platforms.
 
 ## Try it without an account
 
 Start here if you just want to see it move. The demo uses original text and a simulated song clock. It runs silently without Spotify, LRCLIB, Apple Intelligence or a backend.
 
-1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 30 was tested with Xcode 27.3. The command-line tools also use Python 3.
+1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 31 was tested with Xcode 27.3. The command-line tools also use Python 3.
 2. Clone this repository and open `Aksara.xcodeproj`. Choose **AksaraTV** and an Apple TV simulator, or **AksaraPhone** and an iPhone simulator.
 3. In **Product → Scheme → Edit Scheme → Run → Arguments**, add the following launch arguments **one item per row**, using Debug. Run with **⌘R**.
 
@@ -30,25 +30,27 @@ NO
 
 You should see **Velvet Theatre**. Watch the reflection under the first phrase, the pause around 20 seconds, then the heavier return of the refrain around 27 seconds. [Compare the portrait composition](Docs/Images/velvet-theatre-phone.jpg).
 
-For the Spotify record shelf, replace the arguments with `--proof`, `--preview-library` and `--idle`. For the Apple Music player, use `--proof` and `--apple-proof`. Both use fictional records. Stop the app between runs. Disable demo arguments before using your own account. The demo switches are simulator-only in normal Debug builds. [Terminal walkthrough and device setup](Docs/Setup.md).
+For the Spotify record shelf, replace the arguments with `--proof`, `--preview-library` and `--idle`. In a build with Apple Music enabled, use `--proof`, `--apple-proof` and `--apple-playing` to join a silent track in progress. Both previews use fictional records. Stop the app between runs. Disable demo arguments before using your own account. The demo switches are simulator-only in normal Debug builds. [Terminal walkthrough and device setup](Docs/Setup.md).
 
 ## Using Aksara
 
-The three apps work independently. Each device remembers its own choice. Selecting a source keeps the other service’s sign-in intact.
+The three apps work independently. In builds with both services, switch from **Settings → Music source**. Each device remembers the choice. Each service has its own **Show lyrics** setting.
 
 ### Apple Music
 
 Choose **Use Apple Music** and allow Media & Apple Music access. Browse your playlists, albums and songs. Use **Find → Apple Music** to search the catalog in the selected category. Open a sleeve to start the whole record or pick a track. The turntable supports play, pause, skip, seek, shuffle, repeat and a clean fullscreen view.
 
-On iPhone and Apple TV the controls follow the system Music player on that device. On Mac, start music inside Aksara. This mode has no cross-device tracking, synced lyrics, scene analysis or lyric video outputs. See [MusicKit setup](Docs/Setup.md#apple-music).
+On iPhone and Apple TV the controls follow the system Music player on that device. On Mac, start music inside Aksara. Apple Music uses a local playback clock on each device. Lyrics start enabled and send track details to LRCLIB for matching. See [MusicKit setup and privacy](Docs/Setup.md#apple-music).
 
 ### Spotify
 
-A TV can display a track playing on a different speaker while the Mac stays off. Each installation follows the active Spotify Connect player for that account and draws the lyrics locally. Spotify plays the audio. The optional lyrics lookup uses LRCLIB.
+A TV can display a track playing on a different speaker while the Mac stays off. Each installation follows the active Spotify Connect player for that account and draws the lyrics locally. Enable **Show lyrics** for LRCLIB lookup. If asked to **Choose speaker**, open Spotify on the intended player and refresh the list.
+
+### Player controls
 
 | To do this | Use |
 | --- | --- |
-| Start music | Open a playlist or album sleeve and choose a track. From idle, use **Choose speaker** if prompted. Open Spotify on the intended player and refresh if it is missing. |
+| Start music | Open a playlist or album sleeve and choose a track. Use **More** for shuffle and repeat. |
 | Change the view | Press the named mode in the bottom bar. **Gallery** animates the type, **World** puts it in a setting and **Midnight** lowers the light. |
 | Read along | Choose **Lyrics → Sing along**. Return with **Show art**. On Mac and iPhone you can also tap a line to seek. |
 | Correct a mismatch | Use **Lyrics → Wrong lyrics?** for another recording. **Earlier** and **Later** adjust by 0.1 seconds for the current song and output. |
@@ -57,7 +59,7 @@ A TV can display a track playing on a different speaker while the Mac stays off.
 
 ## Lyrics on another screen
 
-While a song is playing, open **More (•••)**. Spotify keeps control of audio. Both display options follow the current recording and its lyrics timing.
+With lyrics enabled and a song playing, open **More (•••)**. The selected music service keeps control of audio. Both display options follow the current recording and its lyrics timing.
 
 - **Picture in Picture** uses the system video window on Mac and iPhone. On Mac it renders the live stage, with a compact lyric view for reading mode and unsupported layouts. On iPhone it shows the current and upcoming lines in the song’s colours. Start it before switching apps.
 - **AirPlay on Mac** prepares a silent video of the lyrics. Once the AirPlay icon appears, select it and choose a screen from the macOS picker. Use the stop button beside the picker to end the stream. The Mac keeps a short queue of temporary video files while this runs. Allow for some delay at the receiver.
@@ -90,6 +92,6 @@ The new directory has no private configuration. Start with the simulator or [con
 
 The offline demo is the reproducible way to evaluate this project. The live integration is experimental. [Spotify’s developer policy](https://developer.spotify.com/policy) restricts combining Spotify content with external lyrics, synchronizing recordings with visual media and using Spotify content with AI models. This repository does not grant permission for those uses or include a distribution approval. Check the terms and obtain any required permissions before using the live integrations or distributing a build.
 
-[Apple’s Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) restricts synchronization of MusicKit content with other content. The Apple Music player keeps its tracks out of LRCLIB and the visual engine.
+[Apple’s Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) restricts synchronization of MusicKit content with other content. Leave `AKSARA_APPLE_MUSIC` off unless you have the necessary rights and permissions. A private build does not confer those rights.
 
 Local IDs and signing settings belong in an ignored `.env` file. Spotify credentials stay in the device Keychain. MusicKit manages its own tokens. [Setup and data flow](Docs/Setup.md#what-leaves-the-device) · [Third-party materials](Docs/Development.md#bundled-materials)
