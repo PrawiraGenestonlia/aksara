@@ -110,7 +110,11 @@ bash Tools/world-proof.sh
 bash Tools/gallery.sh
 ```
 
-The last two commands use FFmpeg for the sheets. Build 28 exercises 73 package tests, 65 distinct animated Gallery prints and 12,870 Metal type poses. Build 26 passed 68 package tests, 96 simulated authentication callbacks, six idle and handoff cases, 324 Metal layouts and 11,286 type poses at three sizes. The pose check happens before final scene projection. A separate geometry test checks the moving aperture against 6,060 camera positions in wide, square and portrait layouts. The 65 reference frames in `.artifacts/worlds` are also assembled into `Docs/Proof/Worlds28.jpg`. Compare the results on the same hardware and SDK where possible. Keep raw recordings and local reports private.
+Build 29 passed 73 package tests. To reproduce the line transition check, run `bash Tools/ink-proof.sh` after building the Mac app. It renders 26,910 frames across three screen shapes, including 7,020 pairs sampled just before and after the gesture switch and the start of the exit. Each pair spans 20 microseconds. A change in glyph coverage greater than 0.5% of the original ink flags a jump. The build 29 run found zero jumps, missing poses or bezel violations.
+
+The pose check happens before final scene projection. A separate geometry test checks the moving aperture against 6,060 camera positions in wide, square and portrait layouts. The last two commands use FFmpeg for the sheets. The 65 reference frames in `.artifacts/worlds` are also assembled into `Docs/Proof/Worlds28.jpg`. Compare the results on the same hardware and SDK where possible. Keep raw recordings and local reports private.
+
+For comparison, build 28 exercised 73 package tests, 65 distinct animated Gallery prints and 12,870 Metal type poses. Build 26 passed 68 package tests, 96 simulated authentication callbacks, six idle and handoff cases, 324 Metal layouts and 11,286 type poses at three sizes.
 
 For TV focus and fullscreen behavior, choose **AksaraTV** with a tvOS simulator and press **⌘U**. The extended fullscreen test watches the idle state for over two minutes. For the phone widget, use the **AksaraPhone** scheme with an iOS 27 simulator and the default bundle prefix. A system shortcut test looks for that specific identifier.
 

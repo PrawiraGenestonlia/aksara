@@ -4,13 +4,15 @@ A lyrics viewer for the living room, built with SwiftUI and Metal for **Apple TV
 
 ![Velvet Theatre on Apple TV. The words “Carry the light” hang above a grand piano and reflect across the floorboards.](Docs/Images/velvet-theatre.jpg)
 
-**Build 28** · [Try the simulator](#try-it-without-an-account) · [Set up a device](Docs/Setup.md) · [Find your way around the code](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
+**Build 29** · [Try the simulator](#try-it-without-an-account) · [Set up a device](Docs/Setup.md) · [Find your way around the code](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
+
+Build 29 keeps words in place as a line ends. Short phrases turn smoothly into the next line, and lyrics stay anchored to the same part of a World throughout the transition.
 
 ## Try it without an account
 
 Start here if you just want to see it move. The demo uses original text and a simulated song clock. It runs silently without Spotify, LRCLIB, Apple Intelligence or a backend.
 
-1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 28 was tested with Xcode 27.3. The command-line tools also use Python 3.
+1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 29 was tested with Xcode 27.3. The command-line tools also use Python 3.
 2. Clone this repository and open `Aksara.xcodeproj`. Choose **AksaraTV** and an Apple TV simulator, or **AksaraPhone** and an iPhone simulator.
 3. In **Product → Scheme → Edit Scheme → Run → Arguments**, add the following launch arguments **one item per row**, using Debug. Run with **⌘R**.
 

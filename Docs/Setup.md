@@ -4,7 +4,7 @@
 
 ## First run on a Mac
 
-Build 28 uses Swift 6, SwiftUI, Metal and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
+Build 29 uses Swift 6, SwiftUI, Metal and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
 
 ```sh
 git clone https://github.com/PrawiraGenestonlia/aksara.git
