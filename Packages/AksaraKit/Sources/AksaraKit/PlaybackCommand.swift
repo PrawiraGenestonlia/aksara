@@ -31,7 +31,7 @@ public enum PlaybackCommand: Equatable, Sendable {
   }
 
   public func request(for track: PlayingTrack) -> URLRequest? {
-    guard track.allows(self) else { return nil }
+    guard track.source == .spotify, track.allows(self) else { return nil }
     var url = URLComponents(string: "https://api.spotify.com/v1/me/player/")!
     var query: [URLQueryItem] = []
     var method = "PUT"

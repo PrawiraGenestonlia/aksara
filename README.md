@@ -4,15 +4,15 @@ A lyrics viewer for the living room, built with SwiftUI and Metal for **Apple TV
 
 ![Velvet Theatre on Apple TV. The words “Carry the light” hang above a grand piano and reflect across the floorboards.](Docs/Images/velvet-theatre.jpg)
 
-**Build 29** · [Try the simulator](#try-it-without-an-account) · [Set up a device](Docs/Setup.md) · [Find your way around the code](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
+**Build 30** · [Try the simulator](#try-it-without-an-account) · [Set up a device](Docs/Setup.md) · [Find your way around the code](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
 
-Build 29 keeps words in place as a line ends. Short phrases turn smoothly into the next line, and lyrics stay anchored to the same part of a World throughout the transition.
+Build 30 adds a second music source. **Spotify** keeps the synced lyrics and 65 paired scenes from build 29. **Apple Music** brings its library, catalog search and native playback to the vinyl player. Switch services from **Settings → Music source** on each device.
 
 ## Try it without an account
 
 Start here if you just want to see it move. The demo uses original text and a simulated song clock. It runs silently without Spotify, LRCLIB, Apple Intelligence or a backend.
 
-1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 29 was tested with Xcode 27.3. The command-line tools also use Python 3.
+1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 30 was tested with Xcode 27.3. The command-line tools also use Python 3.
 2. Clone this repository and open `Aksara.xcodeproj`. Choose **AksaraTV** and an Apple TV simulator, or **AksaraPhone** and an iPhone simulator.
 3. In **Product → Scheme → Edit Scheme → Run → Arguments**, add the following launch arguments **one item per row**, using Debug. Run with **⌘R**.
 
@@ -30,11 +30,21 @@ NO
 
 You should see **Velvet Theatre**. Watch the reflection under the first phrase, the pause around 20 seconds, then the heavier return of the refrain around 27 seconds. [Compare the portrait composition](Docs/Images/velvet-theatre-phone.jpg).
 
-For the record shelf, replace the arguments with `--proof`, `--preview-library` and `--idle`. Stop the app between runs. Disable demo arguments before using your own account. The demo switches are simulator-only in normal Debug builds. [Terminal walkthrough and device setup](Docs/Setup.md).
+For the Spotify record shelf, replace the arguments with `--proof`, `--preview-library` and `--idle`. For the Apple Music player, use `--proof` and `--apple-proof`. Both use fictional records. Stop the app between runs. Disable demo arguments before using your own account. The demo switches are simulator-only in normal Debug builds. [Terminal walkthrough and device setup](Docs/Setup.md).
 
 ## Using Aksara
 
-The three apps work independently. A TV can display a track playing on a different speaker while the Mac stays off. Each installation signs in separately, follows the active Spotify Connect player for that account and draws the lyrics locally. Spotify plays the audio. The optional lyrics lookup uses LRCLIB.
+The three apps work independently. Each device remembers its own choice. Selecting a source keeps the other service’s sign-in intact.
+
+### Apple Music
+
+Choose **Use Apple Music** and allow Media & Apple Music access. Browse your playlists, albums and songs. Use **Find → Apple Music** to search the catalog in the selected category. Open a sleeve to start the whole record or pick a track. The turntable supports play, pause, skip, seek, shuffle, repeat and a clean fullscreen view.
+
+On iPhone and Apple TV the controls follow the system Music player on that device. On Mac, start music inside Aksara. This mode has no cross-device tracking, synced lyrics, scene analysis or lyric video outputs. See [MusicKit setup](Docs/Setup.md#apple-music).
+
+### Spotify
+
+A TV can display a track playing on a different speaker while the Mac stays off. Each installation follows the active Spotify Connect player for that account and draws the lyrics locally. Spotify plays the audio. The optional lyrics lookup uses LRCLIB.
 
 | To do this | Use |
 | --- | --- |
@@ -43,7 +53,7 @@ The three apps work independently. A TV can display a track playing on a differe
 | Read along | Choose **Lyrics → Sing along**. Return with **Show art**. On Mac and iPhone you can also tap a line to seek. |
 | Correct a mismatch | Use **Lyrics → Wrong lyrics?** for another recording. **Earlier** and **Later** adjust by 0.1 seconds for the current song and output. |
 | Clear the screen | Choose **Focus** (Hide controls). On TV use Select to reveal them and Back again to browse. On Mac or iPhone tap or click the stage. |
-| Get around on Mac | ⌘1 opens the player, ⌘2 the shelf, ⌘F search and ⇧⌘M the mini player. |
+| Get around on Mac | ⌘1 opens the player, ⌘2 the shelf, ⌘F search and ⇧⌘M the mini player. Space toggles playback in the player, including with controls hidden. |
 
 ## Lyrics on another screen
 
@@ -67,7 +77,7 @@ The renderer uses timed cues, pauses and repeated phrases. When a recording only
 
 ## Returning to a saved release
 
-The tag **`build-27`** preserves the version before the 65-pair catalogue, native Mac video and record exchange. The earlier **`build-26`** tag is also available. To revisit it without disturbing work on your current branch, run the following from your clone.
+The **`build-29`** tag marks the Spotify-only version with stable lyric spacing. **`build-27`** preserves the version before the 65-pair catalogue, native Mac video and record exchange. The earlier **`build-26`** tag is also available. To revisit a tag available in your clone without disturbing your current branch, run the following.
 
 ```sh
 git fetch origin --tags
@@ -80,4 +90,6 @@ The new directory has no private configuration. Start with the simulator or [con
 
 The offline demo is the reproducible way to evaluate this project. The live integration is experimental. [Spotify’s developer policy](https://developer.spotify.com/policy) restricts combining Spotify content with external lyrics, synchronizing recordings with visual media and using Spotify content with AI models. This repository does not grant permission for those uses or include a distribution approval. Check the terms and obtain any required permissions before using the live integrations or distributing a build.
 
-Local IDs and signing settings belong in an ignored `.env` file. Credentials stay in the device Keychain. [Setup and data flow](Docs/Setup.md#what-leaves-the-device) · [Third-party materials](Docs/Development.md#bundled-materials)
+[Apple’s Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) restricts synchronization of MusicKit content with other content. The Apple Music player keeps its tracks out of LRCLIB and the visual engine.
+
+Local IDs and signing settings belong in an ignored `.env` file. Spotify credentials stay in the device Keychain. MusicKit manages its own tokens. [Setup and data flow](Docs/Setup.md#what-leaves-the-device) · [Third-party materials](Docs/Development.md#bundled-materials)

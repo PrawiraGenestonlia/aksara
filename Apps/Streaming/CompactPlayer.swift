@@ -3,14 +3,14 @@
   import AksaraKit
 
   struct CompactPlayer: View {
-    let spotify: SpotifySession
+    let session: ListeningSession
     let menu: Bool
     @Environment(\.openWindow) var openWindow
     var body: some View {
       VStack(alignment: .leading, spacing: 12) {
         HStack {
           if !menu { Spacer().frame(width: 66) }
-          Text(spotify.track?.compactOutput ?? "Now Playing").font(.callout).lineLimit(1)
+          Text(session.track?.compactOutput ?? "Now Playing").font(.callout).lineLimit(1)
             .foregroundStyle(seaGlass)
           Spacer()
           if menu {
@@ -27,7 +27,7 @@
             Image(systemName: "arrow.up.left.and.arrow.down.right")
           }.help("Open player")
         }
-        if let t = spotify.track {
+        if let t = session.track {
           HStack(spacing: 16) {
             AsyncImage(url: t.cover) { phase in
               if let image = phase.image {
@@ -49,49 +49,58 @@
             }.lineLimit(1)
           }
         } else {
-          Text(spotify.changing ? "Changing records…" : spotify.message).font(.headline).lineLimit(
+          Text(session.changing ? "Changing records…" : session.message).font(.headline).lineLimit(
             2)
         }
-        if let feedback = spotify.feedback {
+        if let feedback = session.feedback {
           Text(feedback).font(.caption).foregroundStyle(.secondary)
         }
       }.buttonStyle(.plain).padding(16).frame(width: 336, alignment: .leading)
         .foregroundStyle(ink).background(LibraryBackdrop()).preferredColorScheme(.dark)
-        .onAppear { spotify.visible(menu ? "menu" : "mini", true) }
-        .onDisappear { spotify.visible(menu ? "menu" : "mini", false) }
+        .onAppear { session.visible(menu ? "menu" : "mini", true) }
+        .onDisappear { session.visible(menu ? "menu" : "mini", false) }
     }
     func control(_ t: PlayingTrack, _ command: PlaybackCommand, _ icon: String, _ label: String)
       -> some View
     {
       Button {
-        spotify.send(command, song: t.song)
+        session.send(command, song: t.song)
       } label: {
         Image(systemName: icon).frame(width: 26, height: 25)
       }.help(label).accessibilityLabel(label).disabled(
-        spotify.sending || !spotify.canControl || !t.allows(command))
+        session.sending || !session.canControl || !t.allows(command))
     }
   }
 #endif
 
 #if os(macOS)
   /// A plain SwiftUI button need not take keyboard focus when clicked on macOS.
-  /// Give only the player window an Escape action, including when no field is focused.
-  struct PlayerEscape: NSViewRepresentable {
+  /// Keep shortcuts local to the main player, including when its controls are hidden.
+  struct PlayerWindowKeys: NSViewRepresentable {
     let escape: () -> Void
+    let togglePlayback: (() -> Void)?
     final class Target: NSView {
       var back: (() -> Void)?
+      var togglePlayback: (() -> Void)?
       private var registration: Any?
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         stop()
         guard window != nil else { return }
         registration = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-          guard event.keyCode == 53,
+          guard event.keyCode == 53 || event.keyCode == 49,
             event.modifierFlags.intersection([.control, .option, .shift, .command]).isEmpty,
             let self, let host = self.window, event.window === host, host.attachedSheet == nil,
             (host.firstResponder as? NSTextView)?.hasMarkedText() != true
           else { return event }
-          if !event.isARepeat { self.back?() }
+          if event.keyCode == 49 {
+            guard let togglePlayback = self.togglePlayback, !(host.firstResponder is NSTextView),
+              !(host.firstResponder is NSControl)
+            else { return event }
+            if !event.isARepeat { togglePlayback() }
+          } else if !event.isARepeat {
+            self.back?()
+          }
           return nil
         }
       }
@@ -105,12 +114,17 @@
     func makeNSView(context: Context) -> Target {
       let target = Target()
       target.back = escape
+      target.togglePlayback = togglePlayback
       return target
     }
-    func updateNSView(_ view: Target, context: Context) { view.back = escape }
+    func updateNSView(_ view: Target, context: Context) {
+      view.back = escape
+      view.togglePlayback = togglePlayback
+    }
     static func dismantleNSView(_ target: Target, coordinator: ()) {
       target.stop()
       target.back = nil
+      target.togglePlayback = nil
     }
   }
 #endif

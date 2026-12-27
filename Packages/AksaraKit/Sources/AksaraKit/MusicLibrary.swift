@@ -60,15 +60,29 @@ public enum Shelf: String, CaseIterable, Hashable, Sendable, Codable {
   }
 }
 
+public enum MusicSource: String, Sendable {
+  case spotify = "Spotify"
+  case appleMusic = "Apple Music"
+}
+
 public struct Release: Identifiable, Sendable, Hashable, Codable {
   public let id: String
   public let name, detail: String
   public let cover: URL?
   public var durationMS: Int? = nil
   public let shelf: Shelf
-  public var uri: String { "spotify:\(shelf.kind):\(id)" }
+  /// Spotify IDs are alphanumeric. Namespace native IDs, including offline
+  /// library IDs, so pins, selections and artwork never cross services.
+  public var source: MusicSource { id.hasPrefix("apple:") ? .appleMusic : .spotify }
+  public var uri: String {
+    source == .appleMusic ? "\(id):\(shelf.kind)" : "spotify:\(shelf.kind):\(id)"
+  }
+  public private(set) var playlistEntryID: String?
+
   public func play(device: String, parent: Release? = nil) throws -> URLRequest {
-    guard !device.isEmpty else { throw FormatError.invalid }
+    guard source == .spotify, parent?.source != .appleMusic, !device.isEmpty else {
+      throw FormatError.invalid
+    }
     var url = URLComponents(string: "https://api.spotify.com/v1/me/player/play")!
     url.queryItems = [.init(name: "device_id", value: device)]
     var request = URLRequest(url: url.url!, timeoutInterval: 10)
@@ -88,6 +102,17 @@ public struct Release: Identifiable, Sendable, Hashable, Codable {
 }
 
 extension Release {
+  public init(
+    appleMusicID: String, name: String, detail: String, cover: URL?, shelf: Shelf,
+    duration: TimeInterval? = nil, playlistEntryID: String? = nil
+  ) {
+    self.init(id: "apple:" + appleMusicID, name: name, detail: detail, cover: cover, shelf: shelf)
+    self.playlistEntryID = playlistEntryID
+    if let duration, duration.isFinite, (0...86_400).contains(duration) {
+      durationMS = Int((duration * 1000).rounded())
+    }
+  }
+
   public init(_ track: PlayingTrack) {
     self.init(
       id: track.song.id, name: track.song.title, detail: track.artists, cover: track.cover,
@@ -98,6 +123,10 @@ extension Release {
 public struct LibraryPage: Sendable {
   public let entries: [Release]
   public let next: Int?
+  public init(entries: [Release], next: Int?) {
+    self.entries = entries
+    self.next = next
+  }
   public static func request(_ shelf: Shelf, parent: Release? = nil, offset: Int) -> URLRequest {
     let path =
       if let parent {

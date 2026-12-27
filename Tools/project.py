@@ -27,7 +27,7 @@ def reference(path,kind):
     if uid(path) not in objects:
         children.append(add(path,'PBXFileReference',path=path,lastKnownFileType=kind,sourceTree='<group>'))
     return uid(path)
-build_number="29"
+build_number="30"
 prefix="$(AKSARA_BUNDLE_PREFIX)"
 drive_group="$(AppIdentifierPrefix)"+prefix+".phone.drive-display"
 def drive_signing(folder,name):
@@ -71,6 +71,7 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
     phases=[add(name+kind,'PBX'+kind+'BuildPhase',files=items,buildActionMask=2147483647,runOnlyForDeploymentPostprocessing=0) for kind,items in [('Sources',src),('Resources',resources),('Frameworks',[link])]]
     info=dict(CFBundleDevelopmentRegion='en',CFBundleDisplayName='Aksara',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleName='Aksara',CFBundlePackageType='APPL',CFBundleShortVersionString='1.0',CFBundleVersion=build_number,AksaraLyricsAppID='$(AKSARA_LRCLIB_APP_ID)',AksaraSpotifyClientID='$(AKSARA_SPOTIFY_CLIENT_ID)',CFBundleURLTypes=[dict(CFBundleURLName='local.aksara.'+platform.lower()+'.spotify',CFBundleURLSchemes=['local-aksara-phone-spotify'])])
     cfg=dict(SDKROOT=sdk,PRODUCT_NAME=name,PRODUCT_BUNDLE_IDENTIFIER=prefix+'.'+platform.lower(),INFOPLIST_FILE='Apps/'+platform+'/Info.plist',SWIFT_VERSION='6.0',SWIFT_APPROACHABLE_CONCURRENCY='YES',OTHER_SWIFT_FLAGS='$(inherited) -Xcc -DACCELERATE_NEW_LAPACK',MACOSX_DEPLOYMENT_TARGET='15.0',IPHONEOS_DEPLOYMENT_TARGET='18.0',TVOS_DEPLOYMENT_TARGET='18.0',CODE_SIGN_STYLE='Automatic',ENABLE_HARDENED_RUNTIME='YES')
+    info['NSAppleMusicUsageDescription']='Browse your songs, albums and playlists and control Apple Music playback in Aksara.'
     if family:
         cfg.update(TARGETED_DEVICE_FAMILY=family,SUPPORTS_MACCATALYST='NO')
         info.update(UILaunchScreen={'UIColorName':'StagePaper'},UIUserInterfaceStyle='Dark')

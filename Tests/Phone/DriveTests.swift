@@ -12,6 +12,110 @@ import XCTest
     add(image)
   }
   #if targetEnvironment(simulator)
+    func testAppleMusicSwitchAndPlay() throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--preview-library", "--idle"]
+      app.launch()
+      let settings = app.buttons["Settings"]
+      XCTAssertTrue(settings.waitForExistence(timeout: 8), app.debugDescription)
+      settings.tap()
+      let choose = app.buttons["choose-apple-music"]
+      XCTAssertTrue(choose.waitForExistence(timeout: 5))
+      capture("SourcePhone")
+      choose.tap()
+      let list = app.buttons["Homeward Mix, Juniper"]
+      XCTAssertTrue(list.waitForExistence(timeout: 7), app.debugDescription)
+      XCTAssertFalse(app.buttons["Choose speaker"].exists)
+      capture("MusicShelfPhone")
+      list.tap()
+      let song = app.buttons.matching(
+        NSPredicate(format: "label CONTAINS 'Quiet Crossing,' AND enabled == true")
+      ).firstMatch
+      XCTAssertTrue(song.waitForExistence(timeout: 6), app.debugDescription)
+      song.tap()
+      let pause = app.buttons["Pause"]
+      XCTAssertTrue(pause.waitForExistence(timeout: 6), app.debugDescription)
+      XCTAssertFalse(app.buttons["Lyrics"].exists)
+      capture("TurntablePhone")
+      pause.tap()
+      XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 4))
+      app.buttons["Play"].tap()
+      XCTAssertTrue(pause.waitForExistence(timeout: 3))
+      app.buttons["Repeat"].tap()
+      XCTAssertTrue(
+        app.buttons.matching(NSPredicate(format: "value == %@", "All")).firstMatch.waitForExistence(
+          timeout: 3))
+      app.buttons["Next"].tap()
+      let shelf = app.buttons["Record shelf"]
+      XCTAssertTrue(
+        app.buttons.matching(NSPredicate(format: "value == %@", "Salt Air, Paper Kite")).firstMatch
+          .waitForExistence(timeout: 4))
+      shelf.tap()
+      XCTAssertTrue(settings.waitForExistence(timeout: 4))
+      settings.tap()
+      let back = app.buttons["choose-spotify"]
+      XCTAssertTrue(back.waitForExistence(timeout: 4))
+      back.tap()
+      XCTAssertTrue(
+        app.buttons["Choose speaker"].waitForExistence(timeout: 5), app.debugDescription)
+      XCTAssertFalse(list.exists)
+    }
+
+    func testAppleMusicAccessDenied() {
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--welcome", "--apple-denied"]
+      app.launch()
+      let choose = app.buttons["choose-apple-music"]
+      XCTAssertTrue(choose.waitForExistence(timeout: 8))
+      choose.tap()
+      XCTAssertTrue(
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Allow access'")).firstMatch
+          .waitForExistence(timeout: 4))
+      XCTAssertTrue(app.buttons["Connect Spotify"].exists)
+    }
+
+    func testAppleMusicPlaybackUnavailable() {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--apple-proof", "--apple-unavailable"]
+      app.launch()
+      XCTAssertTrue(app.buttons["Songs"].waitForExistence(timeout: 8))
+      app.buttons["Songs"].tap()
+      let song = app.buttons["Homeward, Juniper"]
+      XCTAssertTrue(song.waitForExistence(timeout: 5))
+      song.tap()
+      let alert = app.alerts.firstMatch
+      XCTAssertTrue(alert.waitForExistence(timeout: 5), app.debugDescription)
+      XCTAssertTrue(
+        alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'active subscription'"))
+          .firstMatch.exists)
+      alert.buttons["OK"].tap()
+      XCTAssertTrue(song.waitForExistence(timeout: 4))
+      XCTAssertTrue(song.isEnabled)
+      XCTAssertFalse(app.buttons["Choose speaker"].exists)
+    }
+
+    func testAppleMusicCatalog() {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--apple-proof"]
+      app.launch()
+      XCTAssertTrue(app.buttons["Songs"].waitForExistence(timeout: 8), app.debugDescription)
+      app.buttons["Songs"].tap()
+      app.buttons["Find"].tap()
+      let catalog = app.segmentedControls.buttons["Apple Music"]
+      XCTAssertTrue(catalog.waitForExistence(timeout: 4))
+      catalog.tap()
+      let field = app.textFields.firstMatch
+      field.tap()
+      field.typeText("air")
+      XCTAssertTrue(
+        app.buttons["Salt Air, Paper Kite"].waitForExistence(timeout: 6), app.debugDescription)
+      XCTAssertFalse(app.buttons["Homeward, Juniper"].exists)
+      capture("MusicCatalogPhone")
+    }
+
     func testWelcomeAndRotate() throws {
       continueAfterFailure = false
       let app = XCUIApplication()

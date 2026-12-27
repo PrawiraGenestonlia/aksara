@@ -25,6 +25,7 @@ enum SpeakerName {
 
 extension PlayingTrack {
   var compactOutput: String {
+    if source == .appleMusic { return "Apple Music" }
     let short = SpeakerName.display(device, type: deviceType)
     let label = short == "This Mac" ? "this Mac" : short
     return (playing ? "Playing on " : "Paused on ") + label

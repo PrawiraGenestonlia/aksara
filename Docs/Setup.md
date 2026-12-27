@@ -4,7 +4,7 @@
 
 ## First run on a Mac
 
-Build 29 uses Swift 6, SwiftUI, Metal and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
+Build 30 uses Swift 6, SwiftUI, MusicKit, Metal and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
 
 ```sh
 git clone https://github.com/PrawiraGenestonlia/aksara.git
@@ -81,7 +81,17 @@ The build script runs the same command automatically. It accepts only the four s
 - In Xcode, select the corresponding scheme, choose your paired device, check **Signing & Capabilities**, then run. For Apple TV pairing, open **Settings → Remotes and Devices → Remote App and Devices** on the TV and use Xcode’s device window on the same network. Keep device names, IDs and pairing codes out of commits.
 - To create a local Mac package with both IDs configured, quit the local app and run `bash Tools/package.sh`. The script verifies signing and both identifiers before replacing `Build/Aksara.app`. It saves the previous copy under `.artifacts/package.*/Previous.app`. This is a local development package.
 
-## Live controls
+## Apple Music
+
+1. For a personal build, sign each target with your team. In [Apple Developer → Identifiers](https://developer.apple.com/account/resources/identifiers/list), select each explicit App ID and enable **App Services → MusicKit**. Save the change. The defaults are `local.aksara.mac`, `local.aksara.phone` and `local.aksara.tv`. Use your actual prefix if you changed it. The Drive widget stays on Spotify. [Apple’s automatic token setup](https://developer.apple.com/documentation/musickit/using-automatic-token-generation-for-apple-music-api) requires no private key or Apple Music token in the project.
+2. Sign in to Music on the device. Choose **Use Apple Music** on the welcome screen or under **Settings → Music source**. Allow the system permission when prompted. If access was declined, enable Aksara under **Privacy & Security → Media & Apple Music** in the device settings and try again.
+3. The shelves start with your library. Select **Playlists**, **Albums** or **Songs**, then **Find → Apple Music** to search that part of the catalog. Select a track or play a whole album or playlist. Catalog playback requires an eligible subscription. Availability of purchased or synced files depends on the local Music library.
+4. iPhone and Apple TV use the local system Music player. Mac uses a separate in-app queue, so begin playback from Aksara’s shelf. **More** includes jumps of ten seconds. **Focus** hides the controls. The Apple Music player does not offer synced lyrics, Gallery, World, Midnight, lyric PiP or lyric projection.
+5. Choose **Settings → Music source → Use Spotify** to return. If Spotify has no saved login, choose **Choose another source**. Leaving Apple Music pauses the in-app Mac queue. The iPhone and Apple TV system player can keep running independently.
+
+If the catalog fails after consent, verify that the exact signed bundle ID has MusicKit enabled for the same developer team, then retry. Device permission and the developer service are separate checks. You can exercise the interface without an account in the Debug simulator with `--proof --apple-proof`.
+
+## Spotify controls
 
 1. Choose **Connect Spotify** on each device. On TV follow the sign-in prompt with a nearby phone or tablet. If the Mac or iPhone sheet closes early, try **Sign in through browser**. **Update Spotify access** upgrades an older sign-in missing library or control scopes.
 2. Enable **Show lyrics** separately if you want to use LRCLIB. A track can play on another speaker. When controls are visible, the display identifies the output Spotify reports.
@@ -94,6 +104,8 @@ The build script runs the same command automatically. It accepts only the four s
 Set up **Settings → CarPlay** while parked. Choose a favorite or keep **Controls only**. Add the **Drive** widget to a supported vehicle’s widget stack from iPhone Settings, or use the **Start Drive** shortcut. Drive offers playback controls without a standalone CarPlay launcher or animated lyrics. Its optional locked access is off by default.
 
 ## What leaves the device
+
+MusicKit handles Apple Music authorization, library requests, catalog searches, artwork and playback with Apple. Aksara stores the chosen service and pinned playlist IDs locally. Apple Music tracks stay out of the Spotify, LRCLIB, art analysis and lyric video paths.
 
 Spotify receives sign-in, playback, library, artwork and transport requests. Refresh credentials are stored in the device Keychain. Aksara does not require a shared account service. Use **Disconnect Spotify** to remove that local grant.
 

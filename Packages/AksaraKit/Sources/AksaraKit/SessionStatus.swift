@@ -146,6 +146,7 @@ public struct LoginAttempt: Sendable {
 /// timestamp as the current time. A new snapshot replaces this one after a pause or seek.
 public struct PlayingTrack: Sendable {
   public let song: Recording
+  public let source: MusicSource
   public let playing: Bool
   public let cover: URL?
   public let artists: String
@@ -161,13 +162,43 @@ public struct PlayingTrack: Sendable {
     deviceID != nil && !restricted && disallows["interrupting_playback"] != true
   }
   public func allows(_ command: PlaybackCommand) -> Bool {
-    deviceID != nil && !restricted && disallows[command.restriction] != true
+    (source == .appleMusic || deviceID != nil) && !restricted
+      && disallows[command.restriction] != true
   }
   // Only for ordering state changes, never for extrapolating playback position.
   let changedAt: Int64?
   private let sampled, progress, correction: Micros
 
+  /// Native MusicKit playback has a local clock and no Connect device.
+  public init?(
+    appleMusic item: Release, album: String, playing: Bool, seconds: TimeInterval,
+    sampled: Micros, shuffle: Bool, repeatMode: PlaybackCommand.RepeatMode
+  ) {
+    guard item.source == .appleMusic, item.shelf == .songs, !item.name.isEmpty,
+      let length = item.durationMS, length > 0, length <= 86_400_000, seconds.isFinite
+    else { return nil }
+    source = .appleMusic
+    song = Recording(
+      id: item.id, title: item.name, artist: item.detail, album: album,
+      duration: Micros(length) * 1000)
+    artists = item.detail
+    cover = item.cover
+    device = "Apple Music"
+    deviceType = "music"
+    deviceID = nil
+    self.playing = playing
+    self.shuffle = shuffle
+    self.repeatMode = repeatMode
+    restricted = false
+    disallows = [:]
+    self.sampled = sampled
+    changedAt = sampled
+    progress = Micros(max(0, min(Double(song.duration), seconds * 1_000_000)))
+    correction = 0
+  }
+
   public init?(body: Data, sent: Micros, received: Micros, previous: PlayingTrack? = nil) {
+    source = .spotify
     struct State: Decodable {
       struct Track: Decodable {
         struct Named: Decodable { let name: String }

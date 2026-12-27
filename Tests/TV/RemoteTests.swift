@@ -17,6 +17,45 @@ final class RemoteTests: XCTestCase {
     XCTAssertTrue(target.wait(for: \.hasFocus, toEqual: true, timeout: 2), app.debugDescription)
   }
 
+  func testAppleMusicRemote() async throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--proof", "--welcome"]
+    app.launch()
+    move(app, to: "choose-apple-music", dir: .down)
+    capture("SourceTV")
+    remote.press(.select)
+    XCTAssertTrue(
+      app.buttons["Homeward Mix, Juniper"].waitForExistence(timeout: 7), app.debugDescription)
+    XCTAssertFalse(app.buttons["Choose speaker"].exists)
+    move(app, to: "Playlists", dir: .left)
+    remote.press(.right)
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Homeward, Juniper"].waitForExistence(timeout: 5))
+    remote.press(.down)
+    move(app, to: "Homeward, Juniper", dir: .left)
+    capture("MusicShelfTV")
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Play album"].wait(for: \.hasFocus, toEqual: true, timeout: 5))
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertFalse(app.buttons["Lyrics"].exists)
+    XCTAssertTrue(app.buttons["Shuffle"].exists)
+    try await Task.sleep(for: .seconds(1))
+    capture("TurntableTV")
+    remote.press(.playPause)
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+    remote.press(.playPause)
+    XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+    move(app, to: "Next", dir: .right)
+    remote.press(.select)
+    XCTAssertTrue(
+      app.buttons.matching(NSPredicate(format: "value == %@", "Quiet Crossing, Quiet Houses"))
+        .firstMatch.waitForExistence(timeout: 5))
+    remote.press(.menu)
+    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 4))
+  }
+
   func testFirstListen() async throws {
     continueAfterFailure = false
     let app = XCUIApplication()

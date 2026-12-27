@@ -26,6 +26,8 @@ To keep changes made in that worktree, use `git switch -c experiment/theatre-lig
 | Question | First files to read |
 | --- | --- |
 | Which app starts? | [Aksara.swift](../Apps/Streaming/Aksara.swift) is the common entry point. [Tools/project.py](../Tools/project.py) lists every source and resource used by each target. |
+| Which service owns the controls? | [ListeningSession.swift](../Apps/Streaming/ListeningSession.swift) selects one source for the shelf, player and Mac mini player. It discards responses from earlier selections and clears the lyric output when switching to Apple Music. |
+| How does Apple Music play? | [AppleMusicClient.swift](../Apps/Streaming/AppleMusicClient.swift) wraps MusicKit, preserves playlist entry identity and samples the native player while visible. [AppleMusicPreview.swift](../Apps/Streaming/AppleMusicPreview.swift) provides a silent player in Debug previews. |
 | How does a track change? | [SpotifySession.swift](../Apps/Streaming/SpotifySession.swift) polls, authorizes and controls the player. [PlaybackSequence.swift](../Packages/AksaraKit/Sources/AksaraKit/PlaybackSequence.swift) filters stale replies. [RecordPlayer.swift](../Apps/Streaming/RecordPlayer.swift) stages the swap. |
 | Where are the sleeves and speaker choices? | [CollectionView.swift](../Apps/Streaming/CollectionView.swift), [OutputPicker.swift](../Apps/Streaming/OutputPicker.swift) and [MusicLibrary.swift](../Packages/AksaraKit/Sources/AksaraKit/MusicLibrary.swift). |
 | Which words are current? | [NowPlaying.swift](../Apps/Streaming/NowPlaying.swift) joins the track, clock, selected recording and view. [LyricsLibrary.swift](../Packages/AksaraKit/Sources/AksaraKit/LyricsLibrary.swift) resolves lyrics. [Import.swift](../Packages/AksaraKit/Sources/AksaraKit/Import.swift), [Phrasing.swift](../Packages/AksaraKit/Sources/AksaraKit/Phrasing.swift) and [Choreography.swift](../Packages/AksaraKit/Sources/AksaraKit/Choreography.swift) prepare timed text. |
@@ -109,6 +111,10 @@ bash Tools/ink-proof.sh
 bash Tools/world-proof.sh
 bash Tools/gallery.sh
 ```
+
+Build 30 passed 76 package tests, including native playback timing, duplicate playlist entries and service isolation. Run the phone and TV simulator tests named `testAppleMusic…` for source switching, remote playback, search, permission denial and subscription errors. These tests use a silent queue. They cannot verify a subscriber account or live audio. For manual testing, launch a Debug simulator with `--proof --apple-proof`. Add `--apple-unavailable` to check the error after a selection.
+
+To check the signed Mac App ID in Debug, use `open -nW --stdout "$PWD/.artifacts/music-check.log" /path/to/AksaraMac.app --args --check-music-service`. Use the built app bundle so macOS can identify the permission requester. Append `--request-music-access` only when the person at the Mac wants the permission prompt. The log reports the developer service result without printing a token, requesting library data or starting playback. See [setup](Setup.md#apple-music) if it fails.
 
 Build 29 passed 73 package tests. To reproduce the line transition check, run `bash Tools/ink-proof.sh` after building the Mac app. It renders 26,910 frames across three screen shapes, including 7,020 pairs sampled just before and after the gesture switch and the start of the exit. Each pair spans 20 microseconds. A change in glyph coverage greater than 0.5% of the original ink flags a jump. The build 29 run found zero jumps, missing poses or bezel violations.
 

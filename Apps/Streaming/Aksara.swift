@@ -28,11 +28,7 @@ import SwiftUI
       defaults.set(RoomMode.gallery.rawValue, forKey: "roomMode")
     }
   }
-  #if os(iOS)
-    @State private var spotify = SpotifySession.phone
-  #else
-    @State private var spotify = SpotifySession()
-  #endif
+  @State private var session = ListeningSession.application()
   @State private var navigation = Navigation()
   #if os(macOS)
     @Environment(\.openWindow) private var openWindow
@@ -44,7 +40,16 @@ import SwiftUI
   var body: some Scene {
     #if os(macOS)
       Window("Aksara", id: "player") {
-        StreamHome(spotify: spotify, navigation: navigation).frame(minWidth: 780, minHeight: 540)
+        #if DEBUG
+          if CommandLine.arguments.contains("--check-music-service") {
+            Text("Checking MusicKit…").task { await AppleMusicClient.checkService() }
+          } else {
+            StreamHome(session: session, navigation: navigation).frame(
+              minWidth: 780, minHeight: 540)
+          }
+        #else
+          StreamHome(session: session, navigation: navigation).frame(minWidth: 780, minHeight: 540)
+        #endif
       }.windowStyle(.hiddenTitleBar).defaultSize(width: 1240, height: 780)
         .commands {
           CommandGroup(replacing: .appSettings) {
@@ -60,27 +65,28 @@ import SwiftUI
           }
         }
       Window("Mini Player", id: "mini") {
-        CompactPlayer(spotify: spotify, menu: false)
+        CompactPlayer(session: session, menu: false)
       }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize).windowLevel(.floating)
         .defaultLaunchBehavior(.suppressed)
       MenuBarExtra("Aksara", systemImage: "waveform") {
-        CompactPlayer(spotify: spotify, menu: true)
+        CompactPlayer(session: session, menu: true)
       }.menuBarExtraStyle(.window)
     #else
-      WindowGroup { StreamHome(spotify: spotify, navigation: navigation) }
+      WindowGroup { StreamHome(session: session, navigation: navigation) }
     #endif
   }
 }
 
 struct StreamHome: View {
-  let spotify: SpotifySession
+  let session: ListeningSession
+  private var spotify: SpotifySession { session.spotify }
   let navigation: Navigation
   @State private var cueing: Release?
   @State private var options = false
   private func start(_ selection: Release, _ parent: Release?) {
-    guard !spotify.sending, cueing == nil else { return }
+    guard !session.sending, cueing == nil else { return }
     cueing = selection
-    spotify.play(selection, parent: parent)
+    session.play(selection, parent: parent)
   }
   @State private var find = 0
   @State private var back = 0
@@ -100,11 +106,11 @@ struct StreamHome: View {
         return false
       }
     #endif
-    return television && !keepControls && spotify.lyricsEnabled
+    return television && !keepControls && session.lyricsEnabled
   }
   private func revealPerformance() {
-    guard awaitingStart, !browsing, cueing == nil, !settings, !spotify.changing,
-      spotify.track?.playing == true
+    guard awaitingStart, !browsing, cueing == nil, !settings, !session.changing,
+      session.track?.playing == true
     else { return }
     awaitingStart = false
     if automaticStage { immersive = true }
@@ -114,13 +120,13 @@ struct StreamHome: View {
     #if os(tvOS)
       false
     #else
-      StageOutput.shared.presenting
+      !session.isApple && StageOutput.shared.presenting
     #endif
   }
 
   private func performance(_ track: PlayingTrack) -> some View {
     var view = NowPlaying(
-      spotify: spotify, track: track, settings: { settings = true },
+      session: session, track: track, settings: { settings = true },
       library: {
         find = 0
         immersive = false
@@ -132,26 +138,37 @@ struct StreamHome: View {
     return view.id(track.song).transition(.identity)
   }
 
+  #if os(macOS)
+    private var playShortcut: (() -> Void)? {
+      guard !browsing, !settings, cueing == nil, !options, session.canControl,
+        !session.changing, !session.sending, let track = session.track
+      else { return nil }
+      let action: PlaybackCommand = track.playing ? .pause : .play
+      guard track.allows(action) else { return nil }
+      return { session.send(action, song: track.song) }
+    }
+  #endif
+
   private var player: some View {
     ZStack {
       paper.ignoresSafeArea()
-      if !spotify.connected {
-        Welcome(spotify: spotify)
-      } else if let track = spotify.sequence.snapshot, (!browsing && cueing == nil) || projecting {
+      if !session.connected {
+        Welcome(session: session)
+      } else if let track = session.sequence.snapshot, (!browsing && cueing == nil) || projecting {
         performance(track)
       } else if !browsing && immersive && cueing == nil {
         waitingRoom
-      } else if !browsing && spotify.checking && cueing == nil {
+      } else if !browsing && session.checking && cueing == nil {
         Pressing(title: "", side: television ? 350 : 170).opacity(0.48)
           .accessibilityElement(children: .ignore).accessibilityLabel("Checking Spotify")
       }
-      if spotify.connected
+      if session.connected
         && (browsing
-          || (spotify.sequence.snapshot == nil && cueing == nil
-            && !immersive && !spotify.checking))
+          || (session.sequence.snapshot == nil && cueing == nil
+            && !immersive && !session.checking))
       {
         CollectionView(
-          spotify: spotify, settings: { settings = true },
+          session: session, settings: { settings = true },
           now: {
             browsing = false
             awaitingStart = true
@@ -159,7 +176,7 @@ struct StreamHome: View {
             find = 0
           },
           find: find, back: back, start: start
-        ).disabled(cueing != nil).accessibilityHidden(cueing != nil)
+        ).id(session.source).disabled(cueing != nil).accessibilityHidden(cueing != nil)
       }
       if let cueing {
         CueRecord(item: cueing, still: still || reduce).transition(.opacity)
@@ -172,12 +189,12 @@ struct StreamHome: View {
       options = false
       revealPerformance()
     }
-    .onChange(of: spotify.track?.playing, initial: true) { revealPerformance() }
+    .onChange(of: session.track?.playing, initial: true) { revealPerformance() }
     .onChange(of: cueing?.uri) { revealPerformance() }
     .onChange(of: settings) { revealPerformance() }
-    .onChange(of: spotify.sequence.snapshot?.song) {
+    .onChange(of: session.sequence.snapshot?.song) {
       options = false
-      if continuity.snapshot?.song != spotify.sequence.snapshot?.song { continuity.snapshot = nil }
+      if continuity.snapshot?.song != session.sequence.snapshot?.song { continuity.snapshot = nil }
     }
 
     .onChange(of: spotify.choosingOutput) {
@@ -186,20 +203,22 @@ struct StreamHome: View {
         browsing = true
       }
     }
-    .onChange(of: spotify.feedback) { if spotify.feedback != nil { cueing = nil } }
-    .onChange(of: spotify.track?.song) { if spotify.track != nil && !browsing { cueing = nil } }
+    .onChange(of: session.feedback) { if session.feedback != nil { cueing = nil } }
+    .onChange(of: session.track?.song) { if session.track != nil && !browsing { cueing = nil } }
     .task(id: cueing?.uri) {
       guard cueing != nil else { return }
       do {
         try await Task.sleep(for: .seconds(12))
-        while spotify.sending || spotify.changing { try await Task.sleep(for: .milliseconds(400)) }
+        while session.sending || session.changing { try await Task.sleep(for: .milliseconds(400)) }
         cueing = nil
       } catch {}
     }
     .preferredColorScheme(.dark).foregroundStyle(ink).tint(ink)
     #if os(macOS)
-      .background(PlayerEscape { navigation.destination = .back })
-      .onDisappear { spotify.visible("player", false) }
+      .background(
+        PlayerWindowKeys(escape: { navigation.destination = .back }, togglePlayback: playShortcut)
+      )
+      .onDisappear { session.visible("player", false) }
     #endif
   }
 
@@ -218,7 +237,7 @@ struct StreamHome: View {
         // A brief handoff can leave the stage empty. An ended session must
         // give the shelf and the system idle timer back to the listener.
         do { try await Task.sleep(for: .seconds(4)) } catch { return }
-        if spotify.sequence.snapshot == nil && !Task.isCancelled {
+        if session.sequence.snapshot == nil && !Task.isCancelled {
           awaitingStart = true
           immersive = false
         }
@@ -258,7 +277,7 @@ struct StreamHome: View {
             settings = false
           } else if immersive {
             immersive = false
-          } else if browsing || spotify.track == nil {
+          } else if browsing || session.track == nil {
             back += 1
           } else {
             browsing = true
@@ -274,15 +293,15 @@ struct StreamHome: View {
           spotify.play(entry, parent: parent, device: id)
         }
       }
-      .sheet(isPresented: $settings) { Preferences(spotify: spotify) }
+      .sheet(isPresented: $settings) { Preferences(session: session) }
       .alert(
-        "Spotify",
+        session.source.rawValue,
         isPresented: Binding(
-          get: { spotify.feedback != nil }, set: { if !$0 { spotify.feedback = nil } })
+          get: { session.feedback != nil }, set: { if !$0 { session.feedback = nil } })
       ) {
-        Button("OK") { spotify.feedback = nil }
+        Button("OK") { session.feedback = nil }
       } message: {
-        Text(spotify.feedback ?? "")
+        Text(session.feedback ?? "")
       }
       .onOpenURL { spotify.receive($0) }
   }
@@ -295,33 +314,45 @@ struct StreamHome: View {
       .task { await LetterView.prepare() }
       .modifier(
         PerformanceDisplay(
-          playing: spotify.sequence.snapshot?.playing == true,
-          immersive: immersive && !browsing && spotify.connected,
-          showingPlayer: !browsing && spotify.sequence.snapshot != nil)
+          playing: session.sequence.snapshot?.playing == true,
+          immersive: immersive && !browsing && session.connected,
+          showingPlayer: !browsing && session.sequence.snapshot != nil)
       )
-      .task(id: spotify.connected && spotify.checking) {
+      .task(id: session.connected && session.checking) {
         // A slow status request must not block browsing.
-        guard spotify.connected, spotify.checking else { return }
+        guard session.connected, session.checking else { return }
         do { try await Task.sleep(for: .seconds(2)) } catch { return }
-        if spotify.checking && !immersive && !Task.isCancelled { browsing = true }
+        if session.checking && !immersive && !Task.isCancelled { browsing = true }
       }
-      .onChange(of: spotify.started) {
+      .onChange(of: session.source) {
+        options = false
+        settings = false
+        cueing = nil
+        browsing = false
+        awaitingStart = true
+        find = 0
+        back = 0
+        immersive = false
+        continuity = CurrentStage()
+        if session.isApple && phase == .active { session.setActive(true) }
+      }
+      .onChange(of: session.started) {
         find = 0
         awaitingStart = true
         browsing = false
-        if spotify.track != nil { cueing = nil }
+        cueing = nil
         revealPerformance()
       }
       .onChange(of: keepControls) { if keepControls { immersive = false } }
-      .onChange(of: spotify.lyricsEnabled) {
-        if !spotify.lyricsEnabled {
+      .onChange(of: session.lyricsEnabled) {
+        if !session.lyricsEnabled {
           immersive = false
           continuity.snapshot = nil
         }
       }
-      .onChange(of: spotify.connected) {
+      .onChange(of: session.connected) {
         cueing = nil
-        if !spotify.connected {
+        if !session.connected {
           continuity.snapshot = nil
           awaitingStart = true
           immersive = false
@@ -329,15 +360,16 @@ struct StreamHome: View {
           settings = false
         }
       }
-      .onChange(of: spotify.hasLibrary) { if spotify.hasLibrary { settings = false } }
+      .onChange(of: session.hasLibrary) { if session.hasLibrary { settings = false } }
       .onChange(of: phase, initial: true) { _, current in
         #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-          if previewArguments.contains("--welcome") { return }
-          if previewArguments.contains("--proof")
-            || previewArguments.contains("--preview-stream")
-            || previewArguments.contains("--preview-library")
+          if !session.isApple && previewArguments.contains("--welcome") { return }
+          if !session.isApple
+            && (previewArguments.contains("--proof")
+              || previewArguments.contains("--preview-stream")
+              || previewArguments.contains("--preview-library"))
           {
-            guard !spotify.connected else { return }
+            guard !session.connected else { return }
             spotify.preview()
             browsing = previewArguments.contains("--preview-library")
             immersive = previewArguments.contains("--immersive")
@@ -348,15 +380,15 @@ struct StreamHome: View {
           }
         #endif
         #if os(macOS)
-          spotify.visible("player", current != .background)
+          session.visible("player", current != .background)
         #else
           if current != .inactive {
             #if os(iOS)
               if current == .active || !StageOutput.shared.floating {
-                spotify.setActive(current == .active)
+                session.setActive(current == .active)
               }
             #else
-              spotify.setActive(current == .active)
+              session.setActive(current == .active)
             #endif
           }
         #endif
@@ -365,7 +397,8 @@ struct StreamHome: View {
 }
 
 struct Welcome: View {
-  let spotify: SpotifySession
+  let session: ListeningSession
+  private var spotify: SpotifySession { session.spotify }
   @State private var demo = false
   var body: some View {
     GeometryReader { box in
@@ -382,12 +415,19 @@ struct Welcome: View {
           if !wide { Spacer().frame(height: box.size.height * 0.11) }
           AksaraMark().frame(width: mark, height: mark)
           if wide { Spacer().frame(height: small ? 18 : mark * 0.32) } else { Spacer() }
-          Text("See the lyrics to what’s playing on Spotify.")
+          Text("Choose how to listen")
             .font(television ? .system(size: 28, weight: .medium) : .headline)
             .foregroundStyle(ink.opacity(0.84)).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true).padding(.bottom, television ? 34 : 18)
-          Connection(spotify: spotify)
-            .frame(maxWidth: wide ? max(286, box.size.width * 0.44) : .infinity)
+          VStack(spacing: television ? 24 : 12) {
+            Connection(spotify: spotify).disabled(session.requesting)
+            if !spotify.busy {
+              AppleConnection(session: session)
+              Text("Spotify includes synced lyrics. Apple Music uses the vinyl player.")
+                .font(.callout).foregroundStyle(ink.opacity(0.8))
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+          }.frame(maxWidth: wide ? max(286, box.size.width * 0.44) : .infinity)
           if !spotify.busy {
             Button {
               demo = true
@@ -532,8 +572,33 @@ struct Connection: View {
   }
 }
 
+struct AppleConnection: View {
+  let session: ListeningSession
+  var inSettings = false
+  var body: some View {
+    VStack(spacing: 9) {
+      let connect = Button {
+        Task { await session.chooseAppleMusic() }
+      } label: {
+        Label(session.requesting ? "Connecting…" : "Use Apple Music", systemImage: "music.note")
+          .font(television ? .system(size: 33, weight: .semibold) : .headline)
+          .frame(minHeight: television ? 52 : 46)
+          .padding(.horizontal, television ? 0 : 18)
+      }
+      .accessibilityIdentifier("choose-apple-music")
+      .disabled(session.requesting || session.sending || session.spotify.busy)
+      if inSettings { connect } else { connect.primaryActionStyle() }
+      if let message = session.accessMessage {
+        Text(message).font(.callout).multilineTextAlignment(.center).fixedSize(
+          horizontal: false, vertical: true)
+      }
+    }
+  }
+}
+
 struct Preferences: View {
-  let spotify: SpotifySession
+  let session: ListeningSession
+  private var spotify: SpotifySession { session.spotify }
   @Environment(\.dismiss) private var dismiss
   @AppStorage("still") private var still = false
   @AppStorage("larger") private var larger = false
@@ -546,77 +611,106 @@ struct Preferences: View {
     NavigationStack {
       Form {
         Section {
-          Toggle(
-            "Show lyrics",
-            isOn: Binding(get: { spotify.lyricsEnabled }, set: { spotify.enableLyrics($0) }))
-          if spotify.lyricsEnabled {
-            Toggle("Larger lyrics", isOn: $larger)
-            Toggle("Match art to lyrics", isOn: $automatic)
+          if session.isApple {
+            Label("Apple Music", systemImage: "checkmark.circle.fill")
+            Button {
+              session.chooseSpotify()
+              dismiss()
+            } label: {
+              Label(
+                spotify.connected ? "Use Spotify" : "Choose another source",
+                systemImage: "headphones")
+            }.accessibilityIdentifier("choose-spotify").disabled(session.sending)
+          } else {
+            Label("Spotify", systemImage: "checkmark.circle.fill")
+            AppleConnection(session: session, inSettings: true)
           }
-          #if os(tvOS)
-            Toggle("Show controls when music starts", isOn: $keepControls)
-          #endif
-          Toggle("Reduce motion", isOn: $still)
+        } header: {
+          Text("Music source")
         } footer: {
           Text(
-            "To find lyrics, Aksara shares the song title, artist, album and length with LRCLIB. Art is chosen on this device."
+            "Apple Music plays on this device with the vinyl player. Synced lyrics and scenes are available with Spotify."
           )
         }
-        #if os(iOS)
+        if session.isApple {
           Section {
-            NavigationLink {
-              CarPreferences(spotify: spotify)
-            } label: {
-              Label("CarPlay", systemImage: "car.fill")
-            }.accessibilityIdentifier("carplay-settings")
+            Toggle("Reduce motion", isOn: $still)
           }
-        #endif
-        Section("Spotify") {
-          if !spotify.hasLibrary || !spotify.canControl { Connection(spotify: spotify) }
-          if let track = spotify.track { OutputLabel(track: track) }
-          NavigationLink {
-            Form {
-              Section {
-                Button {
-                  spotify.choose("")
-                } label: {
-                  Label(
-                    "Automatic",
-                    systemImage: spotify.pinned.isEmpty ? "checkmark.circle.fill" : "circle")
-                }
-                ForEach(spotify.devices) { device in
+        } else {
+          Section {
+            Toggle(
+              "Show lyrics",
+              isOn: Binding(get: { spotify.lyricsEnabled }, set: { spotify.enableLyrics($0) }))
+            if spotify.lyricsEnabled {
+              Toggle("Larger lyrics", isOn: $larger)
+              Toggle("Match art to lyrics", isOn: $automatic)
+            }
+            #if os(tvOS)
+              Toggle("Show controls when music starts", isOn: $keepControls)
+            #endif
+            Toggle("Reduce motion", isOn: $still)
+          } footer: {
+            Text(
+              "To find lyrics, Aksara shares the song title, artist, album and length with LRCLIB. Art is chosen on this device."
+            )
+          }
+          #if os(iOS)
+            Section {
+              NavigationLink {
+                CarPreferences(spotify: spotify)
+              } label: {
+                Label("CarPlay", systemImage: "car.fill")
+              }.accessibilityIdentifier("carplay-settings")
+            }
+          #endif
+          Section("Spotify") {
+            if !spotify.hasLibrary || !spotify.canControl { Connection(spotify: spotify) }
+            if let track = spotify.track { OutputLabel(track: track) }
+            NavigationLink {
+              Form {
+                Section {
                   Button {
-                    spotify.choose(device.id ?? "")
+                    spotify.choose("")
                   } label: {
                     Label(
-                      device.name,
-                      systemImage: device.id == spotify.pinned ? "checkmark.circle.fill" : "circle")
+                      "Automatic",
+                      systemImage: spotify.pinned.isEmpty ? "checkmark.circle.fill" : "circle")
                   }
+                  ForEach(spotify.devices) { device in
+                    Button {
+                      spotify.choose(device.id ?? "")
+                    } label: {
+                      Label(
+                        device.name,
+                        systemImage: device.id == spotify.pinned
+                          ? "checkmark.circle.fill" : "circle")
+                    }
+                  }
+                  Button(refreshing ? "Looking…" : "Refresh devices") { Task { await discover() } }
+                    .disabled(refreshing)
+                  if let error { Text(error).font(.footnote) }
+                } footer: {
+                  Text("When music is already playing, lyrics follow it on any speaker.")
                 }
-                Button(refreshing ? "Looking…" : "Refresh devices") { Task { await discover() } }
-                  .disabled(refreshing)
-                if let error { Text(error).font(.footnote) }
-              } footer: {
-                Text("When music is already playing, lyrics follow it on any speaker.")
-              }
-            }.formStyle(.grouped).navigationTitle("Start music on").task { await discover() }
-              #if os(macOS)
-                .toolbar { Button("Done") { dismiss() } }
-              #endif
-          } label: {
-            Text("Start music on")
-          }
-          Button("Disconnect Spotify", role: .destructive) { confirming = true }
-            .confirmationDialog(
-              "Disconnect Spotify on this device?", isPresented: $confirming,
-              titleVisibility: .visible
-            ) {
-              Button("Disconnect", role: .destructive) {
-                spotify.disconnect()
-                dismiss()
-              }
-              Button("Cancel", role: .cancel) {}
+              }.formStyle(.grouped).navigationTitle("Start music on").task { await discover() }
+                #if os(macOS)
+                  .toolbar { Button("Done") { dismiss() } }
+                #endif
+            } label: {
+              Text("Start music on")
             }
+            Button("Disconnect Spotify", role: .destructive) { confirming = true }
+              .confirmationDialog(
+                "Disconnect Spotify on this device?", isPresented: $confirming,
+                titleVisibility: .visible
+              ) {
+                Button("Disconnect", role: .destructive) {
+                  spotify.disconnect()
+                  dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+              }
+          }
         }
         #if os(tvOS)
           Button("Done") { dismiss() }
@@ -627,7 +721,7 @@ struct Preferences: View {
         #endif
     }
     #if os(macOS)
-      .frame(width: 490, height: 475)
+      .frame(width: 510, height: 530)
     #endif
     .preferredColorScheme(.dark)
   }

@@ -23,14 +23,30 @@ private enum Order: String, CaseIterable {
   var loading = true
   var error: String?
   var retry = 0
-  var query = ""
+  var query = "" {
+    didSet { if catalog && oldValue != query { resetSearch() } }
+  }
+  var catalog = false {
+    didSet { if oldValue != catalog { resetSearch() } }
+  }
+  private func resetSearch() {
+    generation += 1
+    entries = []
+    next = nil
+    offset = 0
+    retry += 1
+    completed = nil
+    error = nil
+    loading = true
+  }
+  var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
   var order: Order = .original
   var searching = false
   private var generation = 0
   private var completed: (offset: Int, retry: Int)?
-  var filter: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+  var filter: String { catalog ? "" : term }
   var scan: String? {
-    guard error == nil, !loading, let next, !filter.isEmpty || order != .original else {
+    guard !catalog, error == nil, !loading, let next, !filter.isEmpty || order != .original else {
       return nil
     }
     return "\(next):\(filter):\(order.rawValue)"
@@ -43,7 +59,7 @@ private enum Order: String, CaseIterable {
     offset = next
   }
 
-  func load(_ spotify: SpotifySession, _ shelf: Shelf, parent: Release? = nil) async {
+  func load(_ session: ListeningSession, _ shelf: Shelf, parent: Release? = nil) async {
     // Reappearing after the detail view or a sheet can restart a SwiftUI
     // task. A playlist may include duplicates, so deduplicate requests, not songs.
     if let completed, completed.offset == offset, completed.retry == retry { return }
@@ -54,7 +70,10 @@ private enum Order: String, CaseIterable {
     error = nil
     defer { if request == generation { loading = false } }
     do {
-      let result = try await spotify.library(shelf, parent: parent, offset: start)
+      let search = catalog ? term : nil
+      if let search, search.isEmpty { return }
+      if catalog && start == 0 { try await Task.sleep(for: .milliseconds(350)) }
+      let result = try await session.library(shelf, parent: parent, offset: start, catalog: search)
       try Task.checkCancellation()
       guard generation == request, start == offset else { return }
       if let cursor = result.next, cursor <= start { throw FormatError.invalid }
@@ -71,7 +90,9 @@ private enum Order: String, CaseIterable {
     } catch {
       guard !Task.isCancelled, generation == request, start == offset else { return }
       self.error =
-        (error as? SpotifySession.Problem)?.localizedDescription ?? "Couldn’t load these records."
+        (error as? MusicProblem)?.localizedDescription
+        ?? (error as? SpotifySession.Problem)?.localizedDescription
+        ?? "Couldn’t load these records."
     }
   }
   func visible(in releases: [Release], favorites: Set<String> = [], only: Bool = false) -> [Int] {
@@ -134,8 +155,12 @@ private struct PageEnd: View {
           if visible && page.filter.isEmpty { page.advance() }
         }
       } else if empty {
-        Text(page.filter.isEmpty ? "Nothing saved here yet." : "No matches on these shelves.")
-          .foregroundStyle(.secondary)
+        Text(
+          page.catalog
+            ? (page.term.isEmpty ? "Search the Apple Music catalog." : "No matches in Apple Music.")
+            : page.filter.isEmpty ? "Nothing saved here yet." : "No matches on these shelves."
+        )
+        .foregroundStyle(.secondary)
       }
     }.padding(.vertical, 18).frame(maxWidth: .infinity)
   }
@@ -154,14 +179,17 @@ private struct FindRecord: View {
       Button {
         page.order = page.order.next
       } label: {
-        Label(page.order.rawValue, systemImage: "arrow.up.arrow.down").lineLimit(1).fixedSize()
+        Label(
+          page.catalog && page.order == .original ? "Relevance" : page.order.rawValue,
+          systemImage: "arrow.up.arrow.down"
+        ).lineLimit(1).fixedSize()
       }.tabStyle().help("Change sort order")
     }.onAppear { typing = true }
   }
 }
 
 struct CollectionView: View {
-  let spotify: SpotifySession
+  let session: ListeningSession
   let settings, now: () -> Void
   let find, back: Int
   let start: (Release, Release?) -> Void
@@ -170,7 +198,12 @@ struct CollectionView: View {
   @State private var recent = false
   @State private var opened: Release?
   @State private var detail = CollectionPage()
-  @AppStorage("playlistPins") private var pins = ""
+  @AppStorage("playlistPins") private var spotifyPins = ""
+  @AppStorage("applePlaylistPins") private var applePins = ""
+  private var pins: String {
+    get { session.isApple ? applePins : spotifyPins }
+    nonmutating set { if session.isApple { applePins = newValue } else { spotifyPins = newValue } }
+  }
   @State private var pinnedOnly = false
   @FocusState private var tab: Shelf?
   @FocusState private var record: String?
@@ -189,7 +222,10 @@ struct CollectionView: View {
     if set.isEmpty { pinnedOnly = false }
   }
   private func search() {
-    if active.searching { active.query = "" }
+    if active.searching {
+      active.catalog = false
+      active.query = ""
+    }
     active.searching.toggle()
   }
   private func exitPage() {
@@ -207,7 +243,7 @@ struct CollectionView: View {
         // is only the default on first entry.
         record = item.uri
       }
-    } else if spotify.track != nil {
+    } else if session.track != nil {
       now()
     }
   }
@@ -235,36 +271,51 @@ struct CollectionView: View {
       ZStack {
         VStack(spacing: 0) {
           header(wide: wide).padding(.horizontal, margin)
-          if spotify.hasLibrary {
+          if session.hasLibrary {
             if page.searching {
+              if session.isApple && !recent {
+                Picker("Search in", selection: $page.catalog) {
+                  Text("Library").tag(false)
+                  Text("Apple Music").tag(true)
+                }.pickerStyle(.segmented).frame(maxWidth: television ? 720 : 330)
+                  .padding(.bottom, 12).onChange(of: page.catalog) { pinnedOnly = false }
+              }
               FindRecord(page: page).padding(.horizontal, margin).padding(.bottom, 12)
             }
             cabinet(w, margin)
               .modifier(SearchPages(page: page, all: pinnedOnly && !recent))
             if wide { selectionCaption }
-            if let track = spotify.track {
+            if let track = session.track {
               NowSpinning(
                 track: track, wide: wide, action: now,
-                resume: !track.playing && spotify.canControl && track.allows(.play)
-                  ? { spotify.send(.play, song: track.song) } : nil)
-            } else if spotify.changing {
+                resume: !track.playing && session.canControl && track.allows(.play)
+                  ? { session.send(.play, song: track.song) } : nil)
+            } else if session.changing {
               ProgressView().frame(height: television ? 94 : 66)
             } else {
               HStack(spacing: television ? 40 : 16) {
-                if wide || spotify.message == "Private session" {
-                  Text(spotify.message).font(.callout).foregroundStyle(ivory.opacity(0.82))
+                if session.isApple || wide || session.message == "Private session" {
+                  Text(session.message).font(.callout).foregroundStyle(ivory.opacity(0.82))
                     .lineLimit(2)
                   Spacer()
                 }
-                Button {
-                  spotify.showOutputs()
-                } label: {
-                  Label(
-                    spotify.destination.map { "Speaker · " + $0.shortName } ?? "Choose speaker",
-                    systemImage: "hifispeaker.2"
-                  )
-                  .lineLimit(1).frame(minHeight: 44)
-                }.tabStyle().accessibilityLabel("Choose speaker")
+                if session.isApple {
+                  Button(action: settings) {
+                    Label("Music source", systemImage: "music.note")
+                      .frame(minHeight: 44)
+                  }.tabStyle()
+                } else {
+                  Button {
+                    session.spotify.showOutputs()
+                  } label: {
+                    Label(
+                      session.spotify.destination.map { "Speaker · " + $0.shortName }
+                        ?? "Choose speaker",
+                      systemImage: "hifispeaker.2"
+                    )
+                    .lineLimit(1).frame(minHeight: 44)
+                  }.tabStyle().accessibilityLabel("Choose speaker")
+                }
               }.padding(.horizontal, margin).frame(maxWidth: .infinity).frame(
                 height: television ? 94 : 66
               )
@@ -273,7 +324,7 @@ struct CollectionView: View {
             }
           } else {
             Spacer()
-            Connection(spotify: spotify)
+            Connection(spotify: session.spotify)
             Spacer()
           }
         }
@@ -283,7 +334,7 @@ struct CollectionView: View {
         .allowsHitTesting(opened == nil).disabled(opened != nil).accessibilityHidden(opened != nil)
         if let item = opened {
           Gatefold(
-            spotify: spotify, item: item, page: detail, open: lifted,
+            session: session, item: item, page: detail, open: lifted,
             favorite: favorites.contains(item.id), toggle: { favorite(item) }, back: exitPage,
             search: search,
             play: { start($0, $0.shelf == .songs ? item : nil) }
@@ -315,16 +366,16 @@ struct CollectionView: View {
       }
     }
     .background(RecordWall())
-    .task(id: "\(shelf.rawValue)-\(recent)-\(page.offset)-\(page.retry)-\(spotify.hasLibrary)") {
-      guard spotify.hasLibrary, !recent else { return }
-      await page.load(spotify, shelf)
+    .task(id: "\(shelf.rawValue)-\(recent)-\(page.offset)-\(page.retry)-\(session.hasLibrary)") {
+      guard session.hasLibrary, !recent else { return }
+      await page.load(session, shelf)
     }
     .onChange(of: find, initial: true) { _, n in if n > 0 { active.searching = true } }
     .onChange(of: back) { exitPage() }
     #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
       .task {
         let args = previewArguments
-        guard spotify.proof, args.contains("--preview-library"), args.contains("--shelf-tour")
+        guard session.proof, args.contains("--preview-library"), args.contains("--shelf-tour")
         else { return }
         do {
           try await Task.sleep(for: .seconds(0.7))
@@ -345,13 +396,13 @@ struct CollectionView: View {
     #if os(tvOS)
       .defaultFocus($tab, shelf)
       .onExitCommand(
-        perform: opened == nil && spotify.track == nil && !page.searching ? nil : { exitPage() })
+        perform: opened == nil && session.track == nil && !page.searching ? nil : { exitPage() })
     #else
       .buttonStyle(.plain)
     #endif
   }
   private var selectionCaption: some View {
-    let releases = recent ? spotify.recent : page.entries
+    let releases = recent ? session.recent : page.entries
     let uri = hovered ?? record
     let item = uri.flatMap { id in releases.first { $0.uri == id } }
     return HStack(spacing: television ? 30 : 14) {
@@ -375,8 +426,8 @@ struct CollectionView: View {
   private func tools(_ wide: Bool) -> some View {
     HStack(spacing: television ? 18 : 5) {
       if !wide { Spacer(minLength: 0) }
-      if spotify.hasLibrary {
-        if shelf == .playlists && !favorites.isEmpty {
+      if session.hasLibrary {
+        if shelf == .playlists && !page.catalog && !favorites.isEmpty {
           Button {
             pinnedOnly.toggle()
           } label: {
@@ -411,7 +462,7 @@ struct CollectionView: View {
         if !wide && s != .playlists { Spacer(minLength: 6) }
         section(s.rawValue, on: shelf == s && !recent) { change(s) }.focused($tab, equals: s)
       }
-      if !spotify.recent.isEmpty {
+      if !session.recent.isEmpty {
         if !wide { Spacer(minLength: 6) }
         section("Recent", on: recent) { change(.songs, recently: true) }
       }
@@ -422,23 +473,23 @@ struct CollectionView: View {
       HStack(spacing: 0) {
         HStack(spacing: 10) {
           AksaraMark().frame(width: television ? 52 : 32, height: television ? 52 : 32)
-          Text("Record shelf").font(
+          Text(session.isApple ? "Apple Music" : "Record shelf").font(
             .system(size: television ? 39 : 23, weight: .medium, design: .serif)
           )
           .tracking(-0.65).lineLimit(1).minimumScaleFactor(0.7)
         }.foregroundStyle(ivory)
-        if wide && spotify.hasLibrary {
+        if wide && session.hasLibrary {
           Spacer(minLength: 12)
           tabs(wide)
         }
         Spacer(minLength: 10)
         tools(wide)
       }
-      if !wide && spotify.hasLibrary { tabs(wide) }
+      if !wide && session.hasLibrary { tabs(wide) }
     }.padding(.top, television ? 6 : 12).padding(.bottom, television ? 14 : 9)
   }
   private func cabinet(_ width: CGFloat, _ margin: CGFloat) -> some View {
-    let releases = recent ? spotify.recent : page.entries
+    let releases = recent ? session.recent : page.entries
     let filter = shelf == .playlists && !recent
     let ids = page.visible(
       in: releases, favorites: filter ? favorites : [], only: filter && pinnedOnly)
@@ -617,7 +668,7 @@ private struct ShelfJacket: View {
 }
 
 private struct Gatefold: View {
-  let spotify: SpotifySession
+  let session: ListeningSession
   let item: Release
   let page: CollectionPage
   let open: Bool
@@ -693,7 +744,7 @@ private struct Gatefold: View {
       playFocused = true
     }
     .modifier(SearchPages(page: page))
-    .task(id: "\(page.offset)-\(page.retry)") { await page.load(spotify, .songs, parent: item) }
+    .task(id: "\(page.offset)-\(page.retry)") { await page.load(session, .songs, parent: item) }
     #if os(tvOS)
       .defaultFocus($playFocused, true, priority: .userInitiated)
     #endif
@@ -714,7 +765,7 @@ private struct Gatefold: View {
       LazyVStack(spacing: 0) {
         ForEach(ids, id: \.self) { i in
           let song = entries[i]
-          let playing = spotify.track?.song.id == song.id
+          let playing = session.track?.song.id == song.id
           Button {
             play(song)
           } label: {
