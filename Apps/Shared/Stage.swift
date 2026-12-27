@@ -400,9 +400,10 @@ private struct Phrase: View {
     for span in cue.spans {
       var segment = AttributedString(span.text)
       let active = time >= span.start && time < span.end
+      // Changing font weight here refits the entire line when a word ends.
+      // Leave weight to the phrase and highlight timed spans with light.
       segment.foregroundColor =
         active ? colors.glint : colors.pearl.opacity(time >= span.end ? 0.92 : 0.68)
-      if active { segment.inlinePresentationIntent = .stronglyEmphasized }
       text.append(segment)
     }
     return Text(text)

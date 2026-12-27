@@ -226,10 +226,14 @@ vertex Ink letterVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // the motion so the main lyric remains steady enough to read at a distance.
     float2 q=offset*stroke;
     float opacity=1.;
-    bool closing=departure>0.;
+    // Select the next gesture while both ends are at rest. On short lines
+    // the staggered turn and fold start before the main release envelope.
+    bool closing=life>=.5;
     int action=closing ? outgoing:incoming;
     float progress=closing ? 1.-departure:entry;
-    float side=closing ? -s.joins.z:s.joins.z;
+    // Only the seam reverses. The phrase stays on its original side of the set.
+    float phraseSide=s.joins.z;
+    float side=closing ? -phraseSide:phraseSide;
     float sequence=closing ? 1.-across:across;
     float amount=1.-smoothstep(0.,1.,saturate((progress-.20*sequence)/.78));
     float direction=closing ? -1.:1.;
@@ -410,7 +414,7 @@ vertex Ink letterVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             z-=.232*far;
         } else if(family==1 || family==3 || location==35 || location==37) {
             // Marquees, cloth and cable cars stay fastened to their support.
-            shift.x+=.046*turn*side;
+            shift.x+=.046*turn*phraseSide;
             shift.y+=.028*lateralMove;
             z+=.11*turn-.12*far;
             pitch+=.14*(1.-turn);
@@ -421,7 +425,7 @@ vertex Ink letterVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         }
         shift+=rotate2(base,groupAngle)-base;
         rotation+=groupAngle;
-        shift.x+=.04*far*side;
+        shift.x+=.04*far*phraseSide;
         // Pull focus from the whole first clause to the second, independent
         // of the per-glyph glint. Still frames and rapid lines stay equally lit.
         exposure=mix(1.,.72,far);
