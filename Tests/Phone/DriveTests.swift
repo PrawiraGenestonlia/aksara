@@ -135,6 +135,9 @@ import XCTest
       capture("PreviewWide")
       done.tap()
       XCTAssertTrue(app.buttons["Connect Spotify"].waitForExistence(timeout: 5))
+      XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 5))
+      XCTAssertTrue(
+        app.windows.firstMatch.frame.contains(preview.frame), "Preview must fit in landscape")
       capture("WelcomeWide")
     }
 

@@ -411,10 +411,30 @@ struct Welcome: View {
           colors: [paper.opacity(wide ? 0.28 : 0.1), .clear, paper.opacity(0.5)],
           startPoint: wide ? .leading : .top, endPoint: wide ? .trailing : .bottom
         ).ignoresSafeArea()
+        #if os(iOS)
+          // In landscape the two providers and the preview need the full height.
+          // Keep the mark in the opposite half, away from the button stack.
+          if small && wide {
+            LinearGradient(
+              colors: [paper.opacity(0.78), .clear], startPoint: .leading, endPoint: .trailing
+            )
+            .ignoresSafeArea()
+            AksaraMark().frame(width: mark, height: mark)
+              .position(x: box.size.width * 0.78, y: box.size.height * 0.5)
+              .allowsHitTesting(false)
+          } else if !wide {
+            LinearGradient(
+              colors: [.clear, paper.opacity(0.66), paper.opacity(0.28)],
+              startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom
+            ).ignoresSafeArea()
+          }
+        #endif
         let invitation = VStack(spacing: 0) {
           if !wide { Spacer().frame(height: box.size.height * 0.11) }
-          AksaraMark().frame(width: mark, height: mark)
-          if wide { Spacer().frame(height: small ? 18 : mark * 0.32) } else { Spacer() }
+          if !small || !wide {
+            AksaraMark().frame(width: mark, height: mark)
+            if wide { Spacer().frame(height: mark * 0.32) } else { Spacer() }
+          }
           Text("Choose how to listen")
             .font(television ? .system(size: 28, weight: .medium) : .headline)
             .foregroundStyle(ink.opacity(0.84)).multilineTextAlignment(.center)
