@@ -1,4 +1,5 @@
 import AksaraKit
+import AksaraServices
 import SwiftUI
 
 #if os(tvOS)
@@ -95,6 +96,8 @@ struct StreamHome: View {
   @AppStorage("still") private var still = false
   @State private var settings = false
   @State private var browsing = false
+  @State private var visit: UUID?
+  private var exhibition: Bool { visit != nil }
   // Preserve the stage across an empty playback sample during Spotify Connect handoff.
   @State private var immersive = false
   @AppStorage("keepControls") private var keepControls = false
@@ -153,7 +156,12 @@ struct StreamHome: View {
     ZStack {
       paper.ignoresSafeArea()
       if !session.connected {
-        Welcome(session: session)
+        ArtEntrance(enter: { visit = UUID() }) {
+          Connection(spotify: spotify, leading: true).disabled(session.requesting)
+          #if AKSARA_APPLE_MUSIC
+            if !spotify.busy { AppleConnection(session: session) }
+          #endif
+        }
       } else if let track = session.sequence.snapshot, (!browsing && cueing == nil) || projecting {
         performance(track)
       } else if !browsing && immersive && cueing == nil {
@@ -168,7 +176,7 @@ struct StreamHome: View {
             && !immersive && !session.checking))
       {
         CollectionView(
-          session: session, settings: { settings = true },
+          session: session, settings: { settings = true }, exhibit: { visit = UUID() },
           now: {
             browsing = false
             awaitingStart = true
@@ -218,7 +226,6 @@ struct StreamHome: View {
       .background(
         PlayerWindowKeys(escape: { navigation.destination = .back }, togglePlayback: playShortcut)
       )
-      .onDisappear { session.visible("player", false) }
     #endif
   }
 
@@ -307,15 +314,28 @@ struct StreamHome: View {
   }
 
   var body: some View {
-    navigationLayer
+    ZStack {
+      if let visit {
+        Exhibition { self.visit = nil }.id(visit)
+      } else {
+        navigationLayer
+      }
+    }
+    .animation(still || reduce ? nil : .easeInOut(duration: 0.42), value: exhibition)
+    .onChange(of: navigation.destination) {
+      if exhibition && navigation.destination != nil { visit = nil }
+    }
+    #if os(macOS)
+      .onDisappear { session.visible("player", false) }
+    #endif
       #if !os(tvOS)
         .modifier(OutputLifecycle(playback: session))
       #endif
       .task { await LetterView.prepare() }
       .modifier(
         PerformanceDisplay(
-          playing: session.sequence.snapshot?.playing == true,
-          immersive: immersive && !browsing && session.connected,
+          playing: exhibition || session.sequence.snapshot?.playing == true,
+          immersive: exhibition || (immersive && !browsing && session.connected),
           showingPlayer: !browsing && session.sequence.snapshot != nil)
       )
       .task(id: session.connected && session.checking) {
@@ -396,164 +416,12 @@ struct StreamHome: View {
   }
 }
 
-struct Welcome: View {
-  let session: ListeningSession
-  private var spotify: SpotifySession { session.spotify }
-  @State private var demo = false
-  var body: some View {
-    GeometryReader { box in
-      let wide = box.size.width > box.size.height
-      let small = box.size.height < 450
-      let mark = min(television ? 215 : 130, min(box.size.width, box.size.height) * 0.29)
-      ZStack {
-        Veil().ignoresSafeArea()
-        LinearGradient(
-          colors: [paper.opacity(wide ? 0.28 : 0.1), .clear, paper.opacity(0.5)],
-          startPoint: wide ? .leading : .top, endPoint: wide ? .trailing : .bottom
-        ).ignoresSafeArea()
-        #if os(iOS)
-          // In landscape the two providers and the preview need the full height.
-          // Keep the mark in the opposite half, away from the button stack.
-          if small && wide {
-            LinearGradient(
-              colors: [paper.opacity(0.78), .clear], startPoint: .leading, endPoint: .trailing
-            )
-            .ignoresSafeArea()
-            AksaraMark().frame(width: mark, height: mark)
-              .position(x: box.size.width * 0.78, y: box.size.height * 0.5)
-              .allowsHitTesting(false)
-          } else if !wide {
-            LinearGradient(
-              colors: [.clear, paper.opacity(0.66), paper.opacity(0.28)],
-              startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom
-            ).ignoresSafeArea()
-          }
-        #endif
-        let invitation = VStack(spacing: 0) {
-          if !wide { Spacer().frame(height: box.size.height * 0.11) }
-          if !small || !wide {
-            AksaraMark().frame(width: mark, height: mark)
-            if wide { Spacer().frame(height: mark * 0.32) } else { Spacer() }
-          }
-          #if AKSARA_APPLE_MUSIC
-            let invitationTitle = "Choose how to listen"
-          #else
-            let invitationTitle = "Listen with Spotify"
-          #endif
-          Text(invitationTitle)
-            .font(television ? .system(size: 28, weight: .medium) : .headline)
-            .foregroundStyle(ink.opacity(0.84)).multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true).padding(.bottom, television ? 34 : 18)
-          VStack(spacing: television ? 24 : 12) {
-            Connection(spotify: spotify).disabled(session.requesting)
-            #if AKSARA_APPLE_MUSIC
-              if !spotify.busy {
-                AppleConnection(session: session)
-                Text("Synced lyrics use song details to find a match on LRCLIB.")
-                  .font(.callout).foregroundStyle(ink.opacity(0.8))
-                  .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-              }
-            #endif
-          }.frame(maxWidth: wide ? max(286, box.size.width * 0.44) : .infinity)
-          if !spotify.busy {
-            Button {
-              demo = true
-            } label: {
-              Label("Preview the lyrics", systemImage: "play.circle")
-                .frame(minHeight: 44)
-            }.tabStyle().padding(.top, television ? 18 : 6)
-          }
-        }.padding(.horizontal, wide ? box.size.width * 0.085 : 28)
-          .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
-        ViewThatFits(in: .vertical) {
-          invitation
-          ScrollView { invitation.padding(.vertical, 16) }
-        }
-      }
-    }.theater($demo) { FirstListen() }
+private struct ConnectStyle: ViewModifier {
+  let secondary: Bool
+  @ViewBuilder func body(content: Content) -> some View {
+    if secondary { content.tabStyle() } else { content.primaryActionStyle() }
   }
 }
-
-private struct FirstListen: View {
-  @Environment(\.dismiss) private var dismiss
-  @AppStorage("still") private var still = false
-  @State private var started: Micros?
-  @State private var signal = 0
-  @State private var visible = true
-  private static let sample = try? Importer.read(
-    """
-    [00:00]A ripple on the water
-    [00:03]the moon comes loose
-    [00:06]Carry the light
-    [00:09]across the bay
-    [00:12]Carry the light
-    [00:15]across the bay
-    """, duration: 18_000_000)
-  var body: some View {
-    ZStack(alignment: .bottom) {
-      TimelineView(.animation(minimumInterval: 1 / 30.0)) { _ in
-        let t = started.map { max(0, uptime() - $0) } ?? 0
-        Stage(
-          score: Self.sample, time: t, still: still, design: StageDesign(pair: ScenePair.all[1]),
-          controls: true, overrideMode: t < 9_000_000 ? .gallery : .world)
-      }.ignoresSafeArea()
-      Button("Done") { dismiss() }.tabStyle()
-        .padding(.horizontal, 18).frame(minHeight: 44)
-        .background(.ultraThinMaterial, in: Capsule())
-        .opacity(visible ? 1 : 0.001)
-        .padding(.bottom, television ? 40 : 24)
-        #if os(tvOS)
-          .onMoveCommand { _ in
-            visible = true
-            signal += 1
-          }
-        #endif
-    }
-    #if os(macOS)
-      .frame(width: 760, height: 500)
-    #elseif os(tvOS)
-      .onExitCommand { dismiss() }
-    #endif
-    .task(id: signal) {
-      #if os(tvOS)
-        do { try await Task.sleep(for: .seconds(3)) } catch { return }
-        withAnimation(still ? nil : .easeOut(duration: 0.32)) { visible = false }
-      #endif
-    }
-    .task {
-      await LetterView.prepare()
-      started = uptime()
-      do {
-        try await Task.sleep(for: .seconds(18))
-        dismiss()
-      } catch {}
-    }
-  }
-}
-
-extension View {
-  @ViewBuilder func primaryActionStyle() -> some View {
-    #if os(tvOS)
-      buttonStyle(RemoteStyle(kind: .primary)).focusEffectDisabled()
-    #elseif os(macOS)
-      // Keep a solid fill even when AppKit de-emphasizes an inactive window.
-      buttonStyle(SolidAction())
-    #else
-      buttonStyle(.borderedProminent).tint(ink).foregroundStyle(paper).buttonBorderShape(.capsule)
-    #endif
-  }
-}
-
-#if os(macOS)
-  private struct SolidAction: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-      configuration.label.font(.headline)
-        .padding(.horizontal, 22).frame(minHeight: 46)
-        .foregroundStyle(paper).background(ink, in: Capsule())
-        .contentShape(Capsule()).opacity(configuration.isPressed ? 0.78 : 1)
-    }
-  }
-#endif
 
 struct Connection: View {
   let spotify: SpotifySession
@@ -574,9 +442,11 @@ struct Connection: View {
           #if os(tvOS)
             .font(.system(size: 33, weight: .semibold)).frame(minHeight: 52)
           #elseif os(iOS)
-            .font(.headline).padding(.horizontal, 24).frame(minHeight: 46)
+            .font(.headline).padding(.horizontal, leading ? 4 : 24).frame(minHeight: 46)
+          #else
+            .font(.headline).frame(minHeight: 44)
           #endif
-        }.primaryActionStyle()
+        }.modifier(ConnectStyle(secondary: leading))
         if spotify.connected {
           Text("Playback, controls and your library in one sign-in.")
             .font(television ? .system(size: 25) : .subheadline).opacity(0.72)
@@ -627,6 +497,7 @@ struct Connection: View {
 #endif
 
 struct Preferences: View {
+  @State private var info = false
   let session: ListeningSession
   private var spotify: SpotifySession { session.spotify }
   @Environment(\.dismiss) private var dismiss
@@ -740,10 +611,14 @@ struct Preferences: View {
               }
           }
         }
+        Section {
+          Button("Privacy & credits") { info = true }
+        }
         #if os(tvOS)
           Button("Done") { dismiss() }
         #endif
       }.formStyle(.grouped).navigationTitle("Aksara")
+        .sheet(isPresented: $info) { ArtInformation() }
         #if !os(tvOS)
           .toolbar { Button("Done") { dismiss() } }
         #endif

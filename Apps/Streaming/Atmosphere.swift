@@ -59,3 +59,27 @@ extension View {
     #endif
   }
 }
+
+extension View {
+  @ViewBuilder func primaryActionStyle() -> some View {
+    #if os(tvOS)
+      buttonStyle(RemoteStyle(kind: .primary)).focusEffectDisabled()
+    #elseif os(macOS)
+      // Keep a solid fill even when AppKit de-emphasizes an inactive window.
+      buttonStyle(SolidAction())
+    #else
+      buttonStyle(.borderedProminent).tint(ink).foregroundStyle(paper).buttonBorderShape(.capsule)
+    #endif
+  }
+}
+
+#if os(macOS)
+  private struct SolidAction: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+      configuration.label.font(.headline)
+        .padding(.horizontal, 22).frame(minHeight: 46)
+        .foregroundStyle(paper).background(ink, in: Capsule())
+        .contentShape(Capsule()).opacity(configuration.isPressed ? 0.78 : 1)
+    }
+  }
+#endif

@@ -1,18 +1,22 @@
-# Aksara
+# Aksara — Immersive Art for Music
 
-A lyrics viewer for the living room, built with SwiftUI and Metal for **Apple TV, Mac and iPhone**. Words move through a scene as the singer phrases a line. A returning chorus can arrive in a heavier face. During an instrumental, the light keeps moving and the room stays on screen.
+Turn a living room into an exhibition of moving type, light and landscapes. Watch a line rise with the morning balloons, follow words through a kelp forest, or give Aksara a line of your own. On-device language analysis helps choose the scene and colours. SwiftUI and Metal draw it in real time on **Apple TV, Mac and iPhone**.
 
 ![Velvet Theatre on Apple TV. The words “Carry the light” hang above a grand piano and reflect across the floorboards.](Docs/Images/velvet-theatre.jpg)
 
-**Build 31** · [Try the simulator](#try-it-without-an-account) · [Set up a device](Docs/Setup.md) · [Find your way around the code](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
+**Build 32** · [Try the exhibition](#try-it-without-an-account) · [Release readiness](Docs/Submission.md) · [Set up a device](Docs/Setup.md) · [Code guide](Docs/Development.md) · [Contribute](CONTRIBUTING.md)
 
-Spotify and the optional Apple Music player share one lyrics engine. Both use LRCLIB for timed lines and the same 65 pairs of Gallery and World scenes. **Apple Music is off by default.** One [build setting](Docs/Setup.md#apple-music) controls it across all three platforms.
+**One app on three platforms.** Aksara includes the exhibition, personal text and a Spotify record shelf. Spotify handles playback and LRCLIB supplies optional timed lyrics. Apple Music is [off by default](Docs/Setup.md#apple-music). The live integration is in development, pending [service permissions and rights](Docs/SpotifyReview.md) for public release.
 
 ## Try it without an account
 
-Start here if you just want to see it move. The demo uses original text and a simulated song clock. It runs silently without Spotify, LRCLIB, Apple Intelligence or a backend.
+Open `Aksara.xcodeproj`, choose **AksaraTV**, **AksaraPhone** or **AksaraMac** and run with **⌘R**. Choose **Enter exhibition** for eight original works on a loop. From inside, choose **Write a line** to make a piece of your own. Try “The last tram carries the rain home”. Select the view name to switch between World, Midnight and Gallery. Hide the controls with the diagonal arrows. Tap, click or press Select to reveal them.
 
-1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 31 was tested with Xcode 27.3. The command-line tools also use Python 3.
+Choose **Connect Spotify** on the welcome screen to use your music. Once connected, use the framed picture button on the record shelf to revisit the exhibition. It runs on its own clock.
+
+### Reproduce a specific scene in the simulator
+
+1. On an Apple silicon Mac, install Xcode with the Metal Toolchain and a tvOS or iOS simulator runtime. Build 32 was tested with Xcode 27.3. The command-line tools also use Python 3.
 2. Clone this repository and open `Aksara.xcodeproj`. Choose **AksaraTV** and an Apple TV simulator, or **AksaraPhone** and an iPhone simulator.
 3. In **Product → Scheme → Edit Scheme → Run → Arguments**, add the following launch arguments **one item per row**, using Debug. Run with **⌘R**.
 
@@ -34,9 +38,9 @@ For the Spotify record shelf, replace the arguments with `--proof`, `--preview-l
 
 ## Using Aksara
 
-The three apps work independently. In builds with both services, switch from **Settings → Music source**. Each device remembers the choice. Each service has its own **Show lyrics** setting.
+Each device connects independently. Spotify can follow playback on another speaker. In builds with both services, switch from **Settings → Music source**. Each device remembers the choice. Each service has its own **Show lyrics** setting.
 
-### Apple Music
+### Apple Music (optional development setting)
 
 Choose **Use Apple Music** and allow Media & Apple Music access. Browse your playlists, albums and songs. Use **Find → Apple Music** to search the catalog in the selected category. Open a sleeve to start the whole record or pick a track. The turntable supports play, pause, skip, seek, shuffle, repeat and a clean fullscreen view.
 

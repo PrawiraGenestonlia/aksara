@@ -11,6 +11,7 @@ RULES = {
     "AKSARA_LRCLIB_APP_ID": r"[a-zA-Z0-9_-]{8,128}",
     "DEVELOPMENT_TEAM": r"[A-Z0-9]{10}",
     "AKSARA_BUNDLE_PREFIX": r"[a-zA-Z][a-zA-Z0-9-]*(?:\.[a-zA-Z0-9][a-zA-Z0-9-]*)+",
+    "AKSARA_APP_ID": r"[a-zA-Z][a-zA-Z0-9-]*(?:\.[a-zA-Z0-9][a-zA-Z0-9-]*)+",
     "AKSARA_APPLE_MUSIC": r"YES|NO",
 }
 

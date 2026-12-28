@@ -1,4 +1,5 @@
 import AksaraKit
+import AksaraServices
 import SwiftUI
 
 private enum Order: String, CaseIterable {
@@ -193,7 +194,7 @@ private struct FindRecord: View {
 
 struct CollectionView: View {
   let session: ListeningSession
-  let settings, now: () -> Void
+  let settings, exhibit, now: () -> Void
   let find, back: Int
   let start: (Release, Release?) -> Void
   @State private var page = CollectionPage()
@@ -444,6 +445,16 @@ struct CollectionView: View {
         }.transportStyle().accessibilityLabel(page.searching ? "Close search" : "Find").help(
           "Find or sort")
       }
+      Button(action: exhibit) {
+        ViewThatFits(in: .horizontal) {
+          if wide {
+            Label("Exhibition", systemImage: "photo.artframe")
+              .font(.system(size: television ? 29 : 16, weight: .medium))
+              .padding(.horizontal, television ? 24 : 10).fixedSize()
+          }
+          Image(systemName: "photo.artframe")
+        }.frame(minWidth: 44, minHeight: 44)
+      }.transportStyle().accessibilityLabel("Enter exhibition").help("Enter exhibition")
       Button(action: settings) {
         Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44)
       }.transportStyle().accessibilityLabel("Settings").help("Settings")

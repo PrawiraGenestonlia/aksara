@@ -1,5 +1,8 @@
-// The shared project builds the offline preview without a private settings file.
+// The exhibition works before sign-in and without a private settings file.
 AKSARA_BUNDLE_PREFIX = local.aksara
+// Development installs keep their original IDs. A single store ID in the
+// private configuration overrides this default for all three platforms.
+AKSARA_APP_ID = $(AKSARA_BUNDLE_PREFIX)$(AKSARA_PLATFORM_SUFFIX)
 AKSARA_SPOTIFY_CLIENT_ID =
 AKSARA_LRCLIB_APP_ID =
 AKSARA_APPLE_MUSIC = NO

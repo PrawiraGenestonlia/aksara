@@ -30,9 +30,10 @@ def reference(path,kind):
     if uid(path) not in objects:
         children.append(add(path,'PBXFileReference',path=path,lastKnownFileType=kind,sourceTree='<group>'))
     return uid(path)
-build_number="31"
+build_number="32"
 prefix="$(AKSARA_BUNDLE_PREFIX)"
-drive_group="$(AppIdentifierPrefix)"+prefix+".phone.drive-display"
+app_id="$(AKSARA_APP_ID)"
+drive_group="$(AppIdentifierPrefix)"+app_id+".drive-display"
 def drive_signing(folder,name):
     path=f'Apps/{folder}/{name}.entitlements'
     (root/path).write_bytes(plistlib.dumps({'keychain-access-groups':['$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)',drive_group]}))
@@ -47,7 +48,7 @@ def drive_widget():
     info=dict(CFBundleDevelopmentRegion='en',CFBundleDisplayName='Aksara',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleName='$(PRODUCT_NAME)',CFBundlePackageType='XPC!',CFBundleShortVersionString='1.0',CFBundleVersion=build_number,AksaraDriveGroup=drive_group,NSExtension={'NSExtensionPointIdentifier':'com.apple.widgetkit-extension'})
     path='Apps/Drive/Info.plist'
     (root/path).write_bytes(plistlib.dumps(info))
-    cfg=dict(SDKROOT='iphoneos',PRODUCT_NAME=name,PRODUCT_BUNDLE_IDENTIFIER=prefix+'.phone.drive',INFOPLIST_FILE=path,SWIFT_VERSION='6.0',OTHER_SWIFT_FLAGS='$(inherited) -D DRIVE_EXTENSION',IPHONEOS_DEPLOYMENT_TARGET='18.0',TARGETED_DEVICE_FAMILY='1',SUPPORTS_MACCATALYST='NO',CODE_SIGN_STYLE='Automatic',SKIP_INSTALL='YES',APPLICATION_EXTENSION_API_ONLY='YES',CODE_SIGN_ENTITLEMENTS=drive_signing('Drive',name),LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks')
+    cfg=dict(SDKROOT='iphoneos',PRODUCT_NAME=name,AKSARA_PLATFORM_SUFFIX='.phone',PRODUCT_BUNDLE_IDENTIFIER=app_id+'.drive',INFOPLIST_FILE=path,SWIFT_VERSION='6.0',OTHER_SWIFT_FLAGS='$(inherited) -D DRIVE_EXTENSION',IPHONEOS_DEPLOYMENT_TARGET='18.0',TARGETED_DEVICE_FAMILY='1',SUPPORTS_MACCATALYST='NO',CODE_SIGN_STYLE='Automatic',SKIP_INSTALL='YES',APPLICATION_EXTENSION_API_ONLY='YES',CODE_SIGN_ENTITLEMENTS=drive_signing('Drive',name),LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks')
     product=add(name+'product','PBXFileReference',explicitFileType='wrapper.app-extension',path=name+'.appex',sourceTree='BUILT_PRODUCTS_DIR')
     products.append(product)
     widget=add(name,'PBXNativeTarget',name=name,productName=name,productReference=product,productType='com.apple.product-type.app-extension',buildConfigurationList=configs(name,cfg),buildPhases=phases,dependencies=[],packageProductDependencies=[])
@@ -65,15 +66,16 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
     for shader in ('Light','Letterpress','Worlds'):
         src.append(add(name+shader+'Metal','PBXBuildFile',fileRef=reference('Apps/Shared/Art/'+shader+'.metal','sourcecode.metal')))
     resources=[add(name+f,'PBXBuildFile',fileRef=reference(f,'folder')) for f in ['Apps/Type','Apps/Language']]
+    resources.append(add(name+'Privacy','PBXBuildFile',fileRef=reference('Apps/Shared/PrivacyInfo.xcprivacy','text.xml')))
     resources.append(add(name+'Veil','PBXBuildFile',fileRef=reference('Apps/Art.xcassets','folder.assetcatalog')))
     if platform=='Mac':resources.append(add('macicon','PBXBuildFile',fileRef=reference('Apps/Mac/Resonance.icns','image.icns')))
     if platform=='TV':resources.append(add('tvicon','PBXBuildFile',fileRef=reference('Apps/TV/Assets.xcassets','folder.assetcatalog')))
     if platform=='Phone':resources.append(add('phoneicon','PBXBuildFile',fileRef=reference('Apps/Phone/Assets.xcassets','folder.assetcatalog')))
-    dep=add(name+'dep','XCSwiftPackageProductDependency',productName='AksaraKit',package=pkg)
+    dep=add(name+'dep','XCSwiftPackageProductDependency',productName='AksaraServices',package=pkg)
     link=add(name+'link','PBXBuildFile',productRef=dep)
     phases=[add(name+kind,'PBX'+kind+'BuildPhase',files=items,buildActionMask=2147483647,runOnlyForDeploymentPostprocessing=0) for kind,items in [('Sources',src),('Resources',resources),('Frameworks',[link])]]
     info=dict(CFBundleDevelopmentRegion='en',CFBundleDisplayName='Aksara',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleName='Aksara',CFBundlePackageType='APPL',CFBundleShortVersionString='1.0',CFBundleVersion=build_number,AksaraLyricsAppID='$(AKSARA_LRCLIB_APP_ID)',AksaraSpotifyClientID='$(AKSARA_SPOTIFY_CLIENT_ID)',CFBundleURLTypes=[dict(CFBundleURLName='local.aksara.'+platform.lower()+'.spotify',CFBundleURLSchemes=['local-aksara-phone-spotify'])])
-    cfg=dict(SDKROOT=sdk,PRODUCT_NAME=name,PRODUCT_BUNDLE_IDENTIFIER=prefix+'.'+platform.lower(),INFOPLIST_FILE='Apps/'+platform+'/Info.plist',SWIFT_VERSION='6.0',SWIFT_APPROACHABLE_CONCURRENCY='YES',OTHER_SWIFT_FLAGS='$(inherited) -Xcc -DACCELERATE_NEW_LAPACK',MACOSX_DEPLOYMENT_TARGET='15.0',IPHONEOS_DEPLOYMENT_TARGET='18.0',TVOS_DEPLOYMENT_TARGET='18.0',CODE_SIGN_STYLE='Automatic',ENABLE_HARDENED_RUNTIME='YES')
+    cfg=dict(SDKROOT=sdk,PRODUCT_NAME=name,AKSARA_PLATFORM_SUFFIX='.'+platform.lower(),PRODUCT_BUNDLE_IDENTIFIER=app_id,INFOPLIST_FILE='Apps/'+platform+'/Info.plist',SWIFT_VERSION='6.0',SWIFT_APPROACHABLE_CONCURRENCY='YES',OTHER_SWIFT_FLAGS='$(inherited) -Xcc -DACCELERATE_NEW_LAPACK',MACOSX_DEPLOYMENT_TARGET='15.0',IPHONEOS_DEPLOYMENT_TARGET='18.0',TVOS_DEPLOYMENT_TARGET='18.0',CODE_SIGN_STYLE='Automatic',ENABLE_HARDENED_RUNTIME='YES')
     # Merge the usage description only into builds that include MusicKit.
     cfg.update(GENERATE_INFOPLIST_FILE='$(AKSARA_APPLE_MUSIC)',CURRENT_PROJECT_VERSION=build_number,
                MARKETING_VERSION='1.0',INFOPLIST_KEY_CFBundleName='Aksara',
@@ -90,7 +92,8 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
             info.update(CFBundleVersion=build_number,AksaraDriveGroup=drive_group,UIBackgroundModes=["audio"])
         if platform=='Phone':info.update(UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'])
     else:
-        info.update(CFBundleIconFile='Resonance.icns',NSPrincipalClass='NSApplication',NSHighResolutionCapable=True)
+        info.update(CFBundleIconFile='Resonance.icns',NSPrincipalClass='NSApplication',NSHighResolutionCapable=True,
+                    LSApplicationCategoryType='public.app-category.entertainment')
         cfg.update(CODE_SIGN_ENTITLEMENTS='Apps/Mac/Aksara.entitlements')
     (root/cfg['INFOPLIST_FILE']).write_bytes(plistlib.dumps(info))
     product=add(name+'app','PBXFileReference',explicitFileType='wrapper.application',path=name+'.app',sourceTree='BUILT_PRODUCTS_DIR')
@@ -105,7 +108,8 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
         key='remote' if tvtests else 'drive'
         testpath='Tests/TV/RemoteTests.swift' if tvtests else 'Tests/Phone/DriveTests.swift'
         testfile=add(key+'Test','PBXBuildFile',fileRef=reference(testpath,'sourcecode.swift'))
-        testsrc=add(key+'Src','PBXSourcesBuildPhase',files=[testfile],buildActionMask=2147483647,runOnlyForDeploymentPostprocessing=0)
+        exhibit=add(key+'Exhibition','PBXBuildFile',fileRef=reference('Tests/Art/ExhibitionTests.swift','sourcecode.swift'))
+        testsrc=add(key+'Src','PBXSourcesBuildPhase',files=[testfile,exhibit],buildActionMask=2147483647,runOnlyForDeploymentPostprocessing=0)
         runner=add(key+'Product','PBXFileReference',explicitFileType='wrapper.cfbundle',path=tests+'.xctest',sourceTree='BUILT_PRODUCTS_DIR')
         products.append(runner)
         target_link=add(key+'TargetLink','PBXTargetDependency',target=target)

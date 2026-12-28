@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import AksaraKit
+@testable import AksaraServices
 
 @Test func sectionTimingAndReprise() throws {
   let score = try Importer.read(

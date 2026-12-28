@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import AksaraKit
+@testable import AksaraServices
 
 private func appleRelease(_ duration: TimeInterval = 173.12, entry: String? = nil) -> Release {
   Release(

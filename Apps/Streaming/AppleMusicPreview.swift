@@ -1,5 +1,6 @@
 #if AKSARA_APPLE_MUSIC && DEBUG && (targetEnvironment(simulator) || REHEARSAL)
   import AksaraKit
+  import AksaraServices
   import Foundation
   import MusicKit
 

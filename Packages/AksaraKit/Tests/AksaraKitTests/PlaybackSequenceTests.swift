@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import AksaraKit
+@testable import AksaraServices
 
 private func spin(_ id: String, _ ms: Int = 20_000, _ timestamp: Int = 0, sent: Micros = 0) throws
   -> PlayingTrack

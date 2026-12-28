@@ -4,7 +4,9 @@
 
 ## First run on a Mac
 
-Build 31 uses Swift 6, SwiftUI, Metal, optional MusicKit and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
+Build 32 uses Swift 6, SwiftUI, Metal, optional MusicKit and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
+
+Run **AksaraTV**, **AksaraPhone** or **AksaraMac** from Xcode with no arguments. Choose **Enter exhibition** without signing in, or follow the Spotify instructions below to connect music. The same app includes both experiences. The [release checklist](Submission.md) covers one future App Store listing.
 
 ```sh
 git clone https://github.com/PrawiraGenestonlia/aksara.git
@@ -63,7 +65,8 @@ Open `.env` locally and fill in the relevant lines. Use literal values with no q
 | `AKSARA_LRCLIB_APP_ID` | Public client-side application ID from the [LRCLIB developer portal](https://lrclib.net/developers). Keep any leading hyphen. |
 | `AKSARA_APPLE_MUSIC` | Use `YES` to include Apple Music on Mac, iPhone and TV. A blank line, a missing value or `NO` leaves it out. |
 | `DEVELOPMENT_TEAM` | Your 10-character Apple team ID for device signing. Keep certificates and private keys in Keychain. |
-| `AKSARA_BUNDLE_PREFIX` | A unique reverse-DNS prefix you control for new device installs. Leave empty for `local.aksara`. Changing it creates a separate app identity. |
+| `AKSARA_BUNDLE_PREFIX` | Development prefix. The default is `local.aksara`, with a platform suffix of `.phone`, `.mac` or `.tv`. Keep it unchanged for in-place updates. |
+| `AKSARA_APP_ID` | Leave blank for existing development installs. For a future single store record, use its full explicit bundle ID across all three platforms. Drive adds `.drive`. Changing identity requires matching signing profiles and may require a fresh login. |
 
 After editing the file, run the configuration command before building from Xcode.
 

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>AksaraDriveGroup</key>
-	<string>$(AppIdentifierPrefix)$(AKSARA_BUNDLE_PREFIX).phone.drive-display</string>
+	<string>$(AppIdentifierPrefix)$(AKSARA_APP_ID).drive-display</string>
 	<key>AksaraLyricsAppID</key>
 	<string>$(AKSARA_LRCLIB_APP_ID)</string>
 	<key>AksaraSpotifyClientID</key>
@@ -34,7 +34,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>31</string>
+	<string>32</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

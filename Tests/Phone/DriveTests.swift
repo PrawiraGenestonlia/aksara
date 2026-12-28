@@ -185,7 +185,7 @@ import XCTest
       let app = XCUIApplication()
       app.launchArguments = ["--proof", "--welcome"]
       app.launch()
-      let preview = app.buttons["Preview the lyrics"]
+      let preview = app.buttons["Enter exhibition"]
       XCTAssertTrue(preview.waitForExistence(timeout: 9), app.debugDescription)
       capture("WelcomePhone")
       preview.tap()
@@ -203,6 +203,58 @@ import XCTest
       XCTAssertTrue(
         app.windows.firstMatch.frame.contains(preview.frame), "Preview must fit in landscape")
       capture("WelcomeWide")
+    }
+
+    func testWriteAndExplore() {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--welcome"]
+      app.launch()
+      XCTAssertTrue(app.buttons["Privacy & credits"].waitForExistence(timeout: 8))
+      app.buttons["Privacy & credits"].tap()
+      XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+      capture("InformationPhone")
+      app.buttons["Done"].tap()
+      app.buttons["Enter exhibition"].tap()
+      let ink = app.descendants(matching: .any)["kinetic-ink"].firstMatch
+      XCTAssertTrue(ink.waitForExistence(timeout: 6))
+      app.buttons["Next artwork"].tap()
+      XCTAssertTrue(ink.wait(for: \.label, toEqual: "The sea keeps time", timeout: 5))
+      app.buttons["Pause exhibition"].tap()
+      app.buttons["View · World"].tap()
+      XCTAssertTrue(app.buttons["View · Midnight"].waitForExistence(timeout: 4), app.debugDescription)
+      capture("ExhibitionPhone")
+      app.buttons["Hide words"].tap()
+      XCTAssertTrue(app.buttons["Show words"].waitForExistence(timeout: 4))
+      app.buttons["Write a line"].tap()
+      let input = app.textFields.firstMatch
+      XCTAssertTrue(input.waitForExistence(timeout: 5))
+      input.tap()
+      input.typeText("A field of stars")
+      app.buttons["Create art"].tap()
+      XCTAssertTrue(ink.wait(for: \.label, toEqual: "A field of stars", timeout: 10), app.debugDescription)
+      capture("InscriptionPhone")
+      app.buttons["Hide controls"].tap()
+      XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 3))
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+      XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 4))
+      app.buttons["Done"].tap()
+      XCTAssertTrue(app.buttons["Enter exhibition"].waitForExistence(timeout: 4))
+    }
+
+    func testExhibitionFromShelf() {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--preview-library", "--idle"]
+      app.launch()
+      let enter = app.buttons["Enter exhibition"]
+      XCTAssertTrue(enter.waitForExistence(timeout: 8))
+      enter.tap()
+      let done = app.buttons["Done"]
+      XCTAssertTrue(done.waitForExistence(timeout: 5))
+      done.tap()
+      XCTAssertTrue(app.buttons["Choose speaker"].waitForExistence(timeout: 6))
+      XCTAssertTrue(enter.exists)
     }
 
     func testFindBeyondLoadedPages() throws {

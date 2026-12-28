@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 dir=Packages/AksaraKit/.build/debug
 mkdir -p .artifacts
-xcrun swiftc -parse-as-library -swift-version 6 -I "$dir" -L "$dir" -lAksaraKit \
+xcrun swiftc -parse-as-library -swift-version 6 -I "$dir" -L "$dir" -lAksaraServices -lAksaraKit \
     Tests/Integration/LibraryProof.swift -o .artifacts/LibraryProof
 python3 - <<'PY'
 from Tools.configure import settings, ROOT

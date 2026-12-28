@@ -1,4 +1,5 @@
 import AksaraKit
+import AksaraServices
 import SwiftUI
 
 /// The shelf is a temporary excursion during a song. Retain one presentation
@@ -78,8 +79,8 @@ struct NowPlaying: View {
   @State private var arrived = uptime()
   @State private var revealAt: Micros?
   @State private var picked: LyricsLibrary.Alternative?
-  @State private var calibration = Calibration(
-    UserDefaults.standard.data(forKey: "calibration") ?? Data())
+  private let timingStore: String
+  @State private var calibration: Calibration
   init(
     session: ListeningSession, track: PlayingTrack, settings: @escaping () -> Void,
     library: @escaping () -> Void, hidden: Binding<Bool>, options: Binding<Bool>,
@@ -92,6 +93,22 @@ struct NowPlaying: View {
     self._hidden = hidden
     self._options = options
     self.continuity = continuity
+    timingStore = session.isApple ? "appleCalibration" : "calibration"
+    let defaults = UserDefaults.standard
+    var saved = Calibration(defaults.data(forKey: timingStore) ?? Data())
+    // Older versions mixed both services' hashed timing offsets. Migrate
+    // only the matching native track so Spotify disconnect stays isolated.
+    if session.isApple, let previous = defaults.data(forKey: "calibration") {
+      let key = Calibration.key(song: track.song, output: track.deviceType + "|" + track.device)
+      var legacy = Calibration(previous)
+      if let offset = legacy[key] {
+        saved[key] = saved[key] ?? offset
+        legacy[key] = nil
+        defaults.set(saved.data, forKey: timingStore)
+        defaults.set(legacy.data, forKey: "calibration")
+      }
+    }
+    _calibration = State(initialValue: saved)
     guard session.lyricsEnabled, let state = continuity.snapshot, state.song == track.song else {
       return
     }
@@ -113,7 +130,7 @@ struct NowPlaying: View {
   private var delay: Int { calibration[timingKey] ?? 0 }
   private func adjust(_ offset: Int?) {
     calibration[timingKey] = offset
-    UserDefaults.standard.set(calibration.data, forKey: "calibration")
+    UserDefaults.standard.set(calibration.data, forKey: timingStore)
   }
   private func nextMode() {
     revealAt = uptime()

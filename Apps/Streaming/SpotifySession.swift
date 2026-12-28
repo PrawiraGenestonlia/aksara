@@ -1,4 +1,5 @@
 import AksaraKit
+import AksaraServices
 import AuthenticationServices
 import Security
 import SwiftUI
@@ -348,6 +349,8 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     closeOutputs()
     pinned = ""
     UserDefaults.standard.removeObject(forKey: "pinnedDevice")
+    UserDefaults.standard.removeObject(forKey: "playlistPins")
+    UserDefaults.standard.removeObject(forKey: "calibration")
     sequence = PlaybackSequence()
     feedback = nil
     loginError = nil

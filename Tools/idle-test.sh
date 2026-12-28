@@ -18,6 +18,6 @@ assert s.count(key)==1
 s=s.replace(key,'private var grant: Grant?')
 Path('.artifacts/SessionFixture.swift').write_text(s+'\n'+Path('Tests/Integration/IdlePlayback.swift').read_text())
 PY
-xcrun swiftc -swift-version 6 -parse-as-library -I "$dir" -L "$dir" -lAksaraKit \
+xcrun swiftc -swift-version 6 -parse-as-library -I "$dir" -L "$dir" -lAksaraServices -lAksaraKit \
   Apps/Streaming/WebLoginCallback.swift .artifacts/SessionFixture.swift -o .artifacts/IdlePlayback
 .artifacts/IdlePlayback

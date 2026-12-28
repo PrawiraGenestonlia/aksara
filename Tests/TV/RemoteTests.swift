@@ -108,20 +108,37 @@ final class RemoteTests: XCTestCase {
   func testFirstListen() async throws {
     continueAfterFailure = false
     let app = XCUIApplication()
-    app.launchArguments = ["--proof", "--welcome"]
+    app.launchArguments = ["--proof", "--welcome", "--idle-audit"]
     app.launch()
-    move(app, to: "Preview the lyrics", dir: .down)
+    move(app, to: "Enter exhibition", dir: .down)
     capture("Welcome")
     remote.press(.select)
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), app.debugDescription)
     let stage = app.descendants(matching: .any)["kinetic-ink"].firstMatch
     XCTAssertTrue(stage.waitForExistence(timeout: 5), app.debugDescription)
-    capture("PreviewGallery")
-    try await Task.sleep(for: .seconds(9))
-    XCTAssertTrue(stage.exists, app.debugDescription)
+    XCTAssertTrue(app.descendants(matching: .any)["Idle disabled"].firstMatch.waitForExistence(timeout: 5))
+    try await Task.sleep(for: .seconds(1))
     capture("PreviewWorld")
+    remote.press(.playPause)
+    XCTAssertTrue(app.buttons["Resume exhibition"].waitForExistence(timeout: 5), app.debugDescription)
+    move(app, to: "View · World", dir: .down)
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["View · Midnight"].waitForExistence(timeout: 5))
+    capture("PreviewMidnight")
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["View · Gallery"].waitForExistence(timeout: 5))
+    capture("PreviewGallery")
+    move(app, to: "Next artwork", dir: .right)
+    remote.press(.select)
+    XCTAssertTrue(stage.wait(for: \.label, toEqual: "The sea keeps time", timeout: 5))
+    move(app, to: "Hide controls", dir: .right)
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 3))
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
     remote.press(.menu)
     XCTAssertTrue(app.buttons["Connect Spotify"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["Idle restored"].firstMatch.waitForExistence(timeout: 5))
   }
 
   func testImmersiveRoundTrip() {

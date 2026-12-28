@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import AksaraKit
+@testable import AksaraServices
 
 private let carDeviceList = """
   [

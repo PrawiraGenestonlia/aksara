@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import AksaraKit
+@testable import AksaraServices
 
 private let file = Recording(title: "A+B & 夜", artist: "B", album: "CD", duration: 40_250_000)
 private let appID = "demo-identifier"

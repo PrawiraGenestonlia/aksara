@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import AksaraKit
+@testable import AksaraServices
 
 private func page(_ body: String, _ category: Shelf = .songs, parent: Release? = nil) throws
   -> LibraryPage

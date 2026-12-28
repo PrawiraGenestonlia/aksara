@@ -13,7 +13,7 @@ import SwiftUI
       if active && lease == nil {
         lease = ProcessInfo.processInfo.beginActivity(
           options: [.idleDisplaySleepDisabled, .idleSystemSleepDisabled],
-          reason: "Aksara fullscreen lyrics")
+          reason: "Aksara fullscreen art")
       } else if !active, let lease {
         ProcessInfo.processInfo.endActivity(lease)
         self.lease = nil

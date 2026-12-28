@@ -5,7 +5,7 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-		<string>$(AppIdentifierPrefix)$(AKSARA_BUNDLE_PREFIX).phone.drive-display</string>
+		<string>$(AppIdentifierPrefix)$(AKSARA_APP_ID).drive-display</string>
 	</array>
 </dict>
 </plist>

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import AksaraKit
+@testable import AksaraServices
 
 private func playingFixture(restricted: Bool = false, blocked: String = "") throws -> PlayingTrack {
   let state = """

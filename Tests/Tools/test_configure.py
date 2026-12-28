@@ -27,6 +27,14 @@ class ConfigurationTests(unittest.TestCase):
         template = Path(__file__).resolve().parents[2] / ".env.example"
         self.assertEqual(settings(template, {}), {})
 
+    def test_single_app_store_identifier_is_optional_and_literal(self):
+        key = "AKSARA_APP_ID"
+        self.assertEqual(settings(self.env, {key: ""}), {})
+        value = "org.example.exhibition"
+        self.assertEqual(settings(self.env, {key: value}), {key: value})
+        with self.assertRaises(ValueError):
+            settings(self.env, {key: "$(UNTRUSTED)"})
+
     def test_music_switch_fails_closed_and_can_be_overridden(self):
         key = "AKSARA_APPLE_MUSIC"
         self.env.write_text(key + "=YES\n")

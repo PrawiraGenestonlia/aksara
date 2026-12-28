@@ -1,6 +1,7 @@
 #if os(macOS)
   import SwiftUI
   import AksaraKit
+  import AksaraServices
 
   struct CompactPlayer: View {
     let session: ListeningSession

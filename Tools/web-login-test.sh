@@ -6,6 +6,6 @@ mkdir -p .artifacts
 swift build --package-path Packages/AksaraKit
 dir=Packages/AksaraKit/.build/debug
 xcrun swiftc -O -swift-version 6 -Xfrontend -enable-actor-data-race-checks \
-  -I "$dir" -L "$dir" -lAksaraKit Apps/Streaming/WebLoginCallback.swift \
+  -I "$dir" -L "$dir" -lAksaraServices -lAksaraKit Apps/Streaming/WebLoginCallback.swift \
   Tests/Integration/WebLoginProof.swift -o .artifacts/WebLoginProof
 .artifacts/WebLoginProof

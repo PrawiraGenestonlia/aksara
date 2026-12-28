@@ -59,7 +59,7 @@ def check():
             ):
                 reason = "example has a nonempty setting"
             elif path.suffix in (".pbxproj", ".xcconfig") and re.search(
-                rb"\b(?:AKSARA_(?:SPOTIFY_CLIENT_ID|LRCLIB_APP_ID)|DEVELOPMENT_TEAM)"
+                rb"\b(?:AKSARA_(?:SPOTIFY_CLIENT_ID|LRCLIB_APP_ID|APP_ID)|DEVELOPMENT_TEAM)"
                 rb"[ \t]*=[ \t]*['\"]?[a-zA-Z0-9_-]{8,}", data
             ):
                 reason = "embedded build identifier"
