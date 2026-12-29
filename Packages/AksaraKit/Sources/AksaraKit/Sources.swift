@@ -14,6 +14,7 @@ public struct Permission: OptionSet, Sendable {
 }
 
 public struct Recording: Codable, Sendable, Hashable {
+  public static let durationTolerance: Micros = 1_800_000
   public var id, title, artist, edition, album, isrc: String
   public var duration: Micros
   public init(
@@ -35,7 +36,7 @@ public struct Recording: Codable, Sendable, Hashable {
   public func rank(_ candidate: Recording) -> Int? {
     guard (1...86_400_000_000).contains(duration),
       (1...86_400_000_000).contains(candidate.duration),
-      abs(duration - candidate.duration) <= 1_800_000,
+      abs(duration - candidate.duration) <= Self.durationTolerance,
       Self.key(edition) == Self.key(candidate.edition)
     else { return nil }
     for (a, b) in [

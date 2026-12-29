@@ -170,6 +170,33 @@ public struct PlayingTrack: Sendable {
   let changedAt: Int64?
   private let sampled, progress, correction: Micros
 
+  #if os(macOS)
+    init?(desktopSong song: Recording, playing: Bool, seconds: Double, sampled: Micros,
+      previous: PlayingTrack?) {
+      guard seconds.isFinite, seconds >= 0, seconds <= Double(song.duration) / 1e6 else { return nil }
+      self.song = song
+      source = .spotify
+      self.playing = playing
+      artists = song.artist
+      cover = nil
+      device = "Spotify for Mac"
+      deviceType = "Computer"
+      deviceID = nil
+      shuffle = false
+      repeatMode = .off
+      restricted = true
+      disallows = [:]
+      self.sampled = sampled
+      changedAt = sampled
+      progress = Micros((seconds * 1e6).rounded())
+      if let previous, playing, previous.playing, previous.song == song,
+        let expected = previous.position(at: sampled), abs(expected - progress) < 350_000
+      {
+        correction = expected - progress
+      } else { correction = 0 }
+    }
+  #endif
+
   /// Native MusicKit playback has a local clock and no Connect device.
   public init?(
     appleMusic item: Release, album: String, playing: Bool, seconds: TimeInterval,

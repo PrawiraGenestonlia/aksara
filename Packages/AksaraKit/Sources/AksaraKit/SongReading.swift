@@ -81,8 +81,18 @@ public struct SongReading: Sendable {
     var speeds: [Double] = []
     var repeats = 0
     var result: [Line] = []
-    for cue in cues {
-      let seconds = Double(cue.end - cue.start) / 1e6
+    // The last inferred end in each voice is capped by the player's track
+    // duration. Desktop may round that value. Estimate only the reading from
+    // the preceding cadence and keep every playback timestamp untouched.
+    var last = [String: Int]()
+    for i in cues.indices { last[cues[i].lane] = i }
+    var previous = [String: Micros]()
+    for (i, cue) in cues.enumerated() {
+      let onset = previous.updateValue(cue.start, forKey: cue.lane)
+      let tail = cue.inferred && last[cue.lane] == i
+      let span =
+        tail ? min(8_000_000, onset.map { cue.start - $0 } ?? 4_000_000) : cue.end - cue.start
+      let seconds = Double(span) / 1e6
       let refrain = (frequencies[cue.motif] ?? 0) > 1 && cue.motif.count >= 2
       if refrain { repeats += 1 }
       let (hits, accent) = Self.signals(cue.text)

@@ -68,8 +68,12 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
       -> ASPresentationAnchor
     {
       #if os(macOS)
-        NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first
-          ?? ASPresentationAnchor()
+        // Sign-in can start inside a dismissing popover. Anchor to the
+        // persistent viewer so the authentication sheet survives dismissal.
+        let app = NSApplication.shared
+        return app.mainWindow ?? app.keyWindow?.sheetParent
+          ?? app.windows.first(where: { $0.isVisible && $0.canBecomeMain })
+          ?? app.keyWindow ?? ASPresentationAnchor()
       #else
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
           ?? ASPresentationAnchor()
@@ -131,6 +135,71 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
   private(set) var recent: [Release] = []
   #if os(macOS)
     private var surfaces = Set<String>()
+    private(set) var readingDesktop = false
+    private(set) var needsAutomation = false
+    // A separate, explicitly selected, read-only source. Never start an
+    // Automation request on launch or when Web API playback is private.
+    func startReadingDesktop() {
+      guard !connected, !busy else { return }
+      loginError = nil
+      needsAutomation = false
+      readingDesktop = true
+      checking = false
+      message = "Checking Spotify on this Mac…"
+      if active { observe() }
+    }
+    func stopReadingDesktop() {
+      guard readingDesktop else { return }
+      readingDesktop = false
+      needsAutomation = false
+      poll?.cancel()
+      poll = nil
+      sequence = PlaybackSequence()
+      checking = true
+      message = "Connect once to check playback on your Spotify account."
+      Task { await LyricsLibrary.shared.clear() }
+    }
+    func retryDesktop() {
+      guard readingDesktop, needsAutomation else { return }
+      message = "Checking Spotify on this Mac…"
+      if active { observe() }
+    }
+    private func observeDesktop() {
+      needsAutomation = false
+      let reader = DesktopSpotify()
+      poll = Task { [weak self] in
+        while !Task.isCancelled, let self, self.active, self.readingDesktop {
+          let sent = uptime()
+          do {
+            let sample = try await reader.read(previous: self.sequence.snapshot)
+            guard !Task.isCancelled, self.readingDesktop else { return }
+            self.checking = false
+            if let sample {
+              self.sequence.accept(sample, sent: sent, now: uptime())
+              self.message = sample.outputLabel
+            } else {
+              if self.sequence.snapshot != nil { self.sequence = PlaybackSequence() }
+              self.message = "Play a song in Spotify on this Mac."
+            }
+          } catch {
+            guard !Task.isCancelled, self.readingDesktop else { return }
+            self.checking = false
+            if self.sequence.snapshot != nil { self.sequence = PlaybackSequence() }
+            switch error {
+            case DesktopSpotify.Failure.denied:
+              self.needsAutomation = true
+              self.message = "Allow Aksara to read Spotify in System Settings → Privacy & Security → Automation, then try again."
+              return
+            case DesktopSpotify.Failure.notRunning:
+              self.message = "Open Spotify on this Mac and play a song."
+            default:
+              self.message = "Can’t read Spotify right now. Trying again…"
+            }
+          }
+          try? await Task.sleep(for: .seconds(1))
+        }
+      }
+    }
     func visible(_ id: String, _ shown: Bool) {
       #if REHEARSAL
         return
@@ -139,8 +208,10 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         if active != !surfaces.isEmpty { setActive(!surfaces.isEmpty) }
       #endif
     }
+  #else
+    var readingDesktop: Bool { false }
   #endif
-  private(set) var lyricsEnabled = UserDefaults.standard.bool(forKey: "spotifyLyrics")
+  private(set) var lyricsEnabled = UserDefaults.standard.object(forKey: "spotifyLyrics") as? Bool ?? true
   func enableLyrics(_ enabled: Bool) {
     lyricsEnabled = enabled
     UserDefaults.standard.set(enabled, forKey: "spotifyLyrics")
@@ -172,17 +243,24 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
   }()
   private(set) var message = "Connect once to check playback on your Spotify account."
+  private(set) var completedSignIn: UUID?
   private(set) var busy = false
-  var connected: Bool { grant != nil }
+  var connected: Bool { grant != nil || readingDesktop }
   var savedClient: String {
     grant?.client ?? UserDefaults.standard.string(forKey: "spotifyClient")
       ?? Bundle.main.object(forInfoDictionaryKey: "AksaraSpotifyClientID") as? String ?? ""
   }
 
   func connect(_ client: String, browser: Bool = false) {
-    guard !busy, let login = SessionLogin(client: client), let url = login.url
+    guard !readingDesktop, !busy else { return }
+    guard let login = SessionLogin(client: client), let url = login.url
     else {
-      message = "Enter the public Client ID from your Spotify app."
+      #if os(macOS)
+        message = "Spotify sign-in isn’t configured for this build. You can still use Live Gallery."
+      #else
+        message = "Spotify sign-in isn’t configured for this build. You can still enter the exhibition."
+      #endif
+      loginError = message
       return
     }
     loginError = nil
@@ -199,8 +277,18 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     }
     #if os(macOS)
       if browser {
+        // A standalone browser uses Launch Services, unlike the system sheet.
+        // Don't send someone through sign-in if a stray copy will get the reply.
+        guard let callback = URL(string: SessionLogin.redirect),
+          let handler = NSWorkspace.shared.urlForApplication(toOpen: callback),
+          handler.resolvingSymlinksInPath().standardizedFileURL
+            == Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL
+        else {
+          endLogin("This copy can’t receive Spotify’s browser reply. Use Sign in to Spotify in the installed Aksara app.")
+          return
+        }
         if !NSWorkspace.shared.open(url) {
-          endLogin("The browser couldn’t open. Try Connect Spotify.")
+          endLogin("The browser couldn’t open. Try Sign in to Spotify.")
         }
         return
       }
@@ -257,7 +345,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     loginID = UUID()
     clearPending()
     busy = false
-    if connected { loginError = explanation }
+    loginError = explanation
     message = explanation
     if active && connected { observe() }
   }
@@ -310,6 +398,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
           try Task.checkCancellation()
           guard loginID == id else { return }
           UserDefaults.standard.set(login.client, forKey: "spotifyClient")
+          completedSignIn = id
           message = "Connected"
         } catch {
           guard !Task.isCancelled, loginID == id else { return }
@@ -329,13 +418,16 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             message = "Couldn’t reach Spotify’s token service. Check your connection."
           default: message = "Spotify’s token service didn’t finish sign-in. Please retry."
           }
-          if connected { loginError = message }
+          loginError = message
         }
       }
     }
   }
 
   func disconnect() {
+    #if os(macOS)
+      if readingDesktop { stopReadingDesktop(); return }
+    #endif
     queuedSkip = nil
     loginID = UUID()
     clearPending()
@@ -361,7 +453,9 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     #endif
     checking = true
     recent = []
-    enableLyrics(false)
+    UserDefaults.standard.removeObject(forKey: "spotifyLyrics")
+    lyricsEnabled = true
+    Task { await LyricsLibrary.shared.clear() }
     access = nil
     busy = false
     UserDefaults.standard.removeObject(forKey: "spotifyClient")
@@ -799,6 +893,9 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 
   private func observe() {
     poll?.cancel()
+    #if os(macOS)
+      if readingDesktop { observeDesktop(); return }
+    #endif
     poll = Task {
       var backoff = 3
       if sequence.snapshot == nil && !busy { message = "Checking Spotify…" }
@@ -879,6 +976,34 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
       lyricsEnabled = true
       grant = Grant(client: "", refresh: "", controls: true, library: true)
       if proof {
+        if previewArguments.contains("--metadata-proof") {
+          message = "Pick a record to play"
+          poll = Task {
+            // The user starts a track in a different app while the viewer waits.
+            try? await Task.sleep(for: .seconds(13))
+            guard !Task.isCancelled else { return }
+            let report = """
+              {"device":{"is_active":true,"is_private_session":false,"type":"Speaker","name":"Kitchen speaker","id":"remote"},
+               "item":{"id":"afterRain","name":"After Rain","type":"track","artists":[{"name":"Still Water"}],
+               "album":{"name":"After Rain"},"duration_ms":120000},"currently_playing_type":"track",
+               "progress_ms":21000,"is_playing":true}
+              """
+            for step in 0..<14 {
+              guard !Task.isCancelled else { return }
+              let progress = step < 5 ? 21000 + step * 2000 : 2000
+              var body = report.replacingOccurrences(of: "21000", with: String(progress))
+              if step >= 5 {
+                body = body.replacingOccurrences(of: "After Rain", with: "Quiet Crossing")
+                  .replacingOccurrences(of: "afterRain", with: "quietCrossing")
+                  .replacingOccurrences(of: "\"is_playing\":true", with: "\"is_playing\":false")
+              }
+              let now = uptime()
+              follow(Data(body.utf8), code: 200, start: now, end: now)
+              try? await Task.sleep(for: .seconds(2))
+            }
+          }
+          return
+        }
         if previewArguments.contains("--double-skip") {
           poll = Task {
             try? await Task.sleep(for: .milliseconds(1600))

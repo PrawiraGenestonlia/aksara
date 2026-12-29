@@ -34,7 +34,8 @@ public actor LyricsLibrary {
   typealias Transport = @Sendable (URLRequest) async throws -> Reply
   private let send: Transport
   private let missLifetime: Duration
-  private var lastMiss: (URL, ContinuousClock.Instant)?
+  // One recording can miss on both the exact and search endpoints.
+  private var misses: [URL: ContinuousClock.Instant] = [:]
   private var nextRequest = ContinuousClock.now
   private var busy = false
 
@@ -45,16 +46,26 @@ public actor LyricsLibrary {
   #if DEBUG
     /// Inject a local HTTP response while exercising the production request,
     /// match, import and cancellation paths in simulator UI tests.
-    public static func simulated(_ response: @escaping @Sendable (URLRequest) throws -> Data)
+    public static func simulated(
+      delay: Duration = .milliseconds(120),
+      _ response: @escaping @Sendable (URLRequest) throws -> Data
+    )
       -> LyricsLibrary
     {
       LyricsLibrary { request in
-        try await Task.sleep(for: .milliseconds(120))
+        try await Task.sleep(for: delay)
         return try Reply(status: 200, data: response(request))
       }
     }
   #endif
-  public func clear() { lastMiss = nil }
+  public func clear() { misses.removeAll() }
+
+  private func rememberMiss(_ url: URL) {
+    if misses.count >= 6, let oldest = misses.min(by: { $0.value < $1.value }) {
+      misses[oldest.key] = nil
+    }
+    misses[url] = .now + missLifetime
+  }
 
   static func request(_ song: Recording, appID: String, version: String) throws -> URLRequest {
     guard (8...128).contains(appID.utf8.count),
@@ -82,12 +93,68 @@ public actor LyricsLibrary {
     return request
   }
 
-  public func lookup(_ song: Recording, appID: String) async throws -> Result {
+  public func lookup(_ song: Recording, appID: String, credits: String? = nil) async throws
+    -> Result
+  {
     let version =
       Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     let request = try Self.request(song, appID: appID, version: version)
-    let data = try await response(for: request)
-    return try Self.match(data, to: song)
+    var plain: Result?
+    var miss = Failure.missing
+    do {
+      let data = try await response(for: request)
+      do {
+        let exact = try Self.match(data, to: song)
+        if exact.score != nil { return exact }
+        plain = exact
+      } catch let error as Failure where error == .mismatch || error == .malformed {
+        miss = error
+      }
+    } catch Failure.missing {}
+    // Keep a plain match available for reading. Never broaden an instrumental,
+    // rate-limit, permission failure, cancelled request or transport error.
+    let matcher = LyricMatch(song, credits: credits)
+    do {
+      for query in matcher.queries {
+        let rows = try await search(query, using: request)
+        try Task.checkCancellation()
+        if let found = try Self.bestTimed(rows, for: song, matcher: matcher) { return found }
+      }
+    } catch {
+      try Task.checkCancellation()
+      if let plain { return plain }
+      throw error
+    }
+    if let plain { return plain }
+    throw miss
+  }
+
+  private static func bestTimed(_ rows: [Record], for song: Recording, matcher: LyricMatch) throws
+    -> Result?
+  {
+    let candidates = rows.compactMap { row -> (Record, LyricMatch.Rank)? in
+      let item = Recording(
+        title: row.trackName, artist: row.artistName, album: row.albumName ?? "",
+        duration: Micros((row.duration * 1e6).rounded()))
+      guard let rank = matcher.rank(item) else { return nil }
+      return (row, rank)
+    }.sorted { $0.1 > $1.1 }
+    // Decode only plausible clocks, in order. If the strongest two versions
+    // disagree with identical evidence, leave the decision in Find lyrics.
+    var best: (rank: LyricMatch.Rank, result: Result)?
+    for (row, rank) in candidates {
+      try Task.checkCancellation()
+      if let best, best.rank != rank { return best.result }
+      guard let result = try? decode(row, duration: song.duration), let timing = result.score else {
+        continue
+      }
+      if let best {
+        if best.result.score?.cues != timing.cues { throw Failure.mismatch }
+      } else {
+        best = (rank, result)
+      }
+    }
+    return best?.result
   }
 
   public struct Alternative: Identifiable, Sendable {
@@ -97,32 +164,63 @@ public actor LyricsLibrary {
     public let result: Result
   }
 
-  /// User-requested alternatives use the same rate gate, transport and public app identity.
-  public func alternatives(_ song: Recording, appID: String) async throws -> [Alternative] {
-    var req = try Self.request(song, appID: appID, version: "1.0")
-    guard let url = req.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+  /// Automatic and manual matches share the same request and response limits.
+  private func search(_ query: LyricMatch.Query, using exact: URLRequest) async throws -> [Record] {
+    var request = exact
+    guard let url = request.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
     else { throw Failure.invalid }
     parts.path = "/api/search"
-    parts.queryItems = parts.queryItems?.filter { ["track_name", "artist_name"].contains($0.name) }
+    parts.queryItems = [
+      URLQueryItem(name: "track_name", value: query.title),
+      URLQueryItem(name: "artist_name", value: query.artist),
+    ]
     parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(
       of: "+", with: "%2B")
-    req.url = parts.url
-    let data = try await response(for: req)
+    guard let endpoint = parts.url else { throw Failure.invalid }
+    request.url = endpoint
+    let data: Data
+    do { data = try await response(for: request) } catch Failure.missing { return [] }
     guard data.count <= 4_194_304,
-      let records = try? JSONDecoder().decode([Record].self, from: data)
+      let records = try? JSONDecoder().decode([SearchRow].self, from: data)
     else { throw Failure.malformed }
+    if records.isEmpty { rememberMiss(endpoint) }
     var seen = Set<Int>()
-    let items: [Alternative] = records.prefix(30).compactMap { row in
-      guard let id = row.id, seen.insert(id).inserted, !row.instrumental,
-        (1...86400).contains(row.duration),
-        let result = try? Self.decode(row, duration: song.duration), result.score != nil
+    return records.prefix(30).compactMap { item in
+      guard let row = item.record, let id = row.id, !row.instrumental,
+        (1...86400).contains(row.duration), row.trackName.utf8.count <= 1024,
+        row.artistName.utf8.count <= 1024, (row.albumName?.utf8.count ?? 0) <= 1024,
+        seen.insert(id).inserted
       else { return nil }
-      return Alternative(
-        id: id, name: row.trackName, artist: row.artistName, album: row.albumName ?? "",
-        seconds: Int(row.duration.rounded()), result: result)
+      return row
     }
-    let seconds = Int(song.duration / 1_000_000)
-    return items.sorted { abs($0.seconds - seconds) < abs($1.seconds - seconds) }
+  }
+
+  private struct SearchRow: Decodable {
+    let record: Record?
+    init(from decoder: any Decoder) { record = try? Record(from: decoder) }
+  }
+
+  public func alternatives(_ song: Recording, appID: String) async throws -> [Alternative] {
+    let request = try Self.request(song, appID: appID, version: "1.0")
+    for query in LyricMatch(song, credits: nil).queries {
+      let rows = try await search(query, using: request)
+      var items = [Alternative]()
+      for row in rows {
+        try Task.checkCancellation()
+        guard let id = row.id,
+          let result = try? Self.decode(row, duration: song.duration), result.score != nil
+        else { continue }
+        items.append(
+          Alternative(
+            id: id, name: row.trackName, artist: row.artistName, album: row.albumName ?? "",
+            seconds: Int(row.duration.rounded()), result: result))
+      }
+      if !items.isEmpty {
+        let seconds = Int((Double(song.duration) / 1e6).rounded())
+        return items.sorted { abs($0.seconds - seconds) < abs($1.seconds - seconds) }
+      }
+    }
+    return []
   }
 
   private func response(for request: URLRequest) async throws -> Data {
@@ -132,8 +230,8 @@ public actor LyricsLibrary {
     guard !busy else { throw Failure.busy }
     busy = true
     defer { busy = false }
-    if let (url, expiry) = lastMiss, expiry > .now, url == request.url { throw Failure.missing }
-    lastMiss = nil
+    misses = misses.filter { $0.value > .now }
+    if let url = request.url, misses[url] != nil { throw Failure.missing }
     for attempt in 0...1 {
       let wait = ContinuousClock.now.duration(to: nextRequest)
       if wait > .seconds(2) { throw Failure.limited(Int(wait.components.seconds) + 1) }
@@ -153,7 +251,7 @@ public actor LyricsLibrary {
       switch reply.status {
       case 200: return reply.data
       case 404:
-        if let url = request.url { lastMiss = (url, .now + missLifetime) }
+        if let url = request.url { rememberMiss(url) }
         throw Failure.missing
       case 429, 500...599:
         let delay = max(1, reply.retryAfter ?? (reply.status == 429 ? 60 : 1))

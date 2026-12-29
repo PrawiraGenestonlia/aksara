@@ -26,17 +26,6 @@ struct LibraryBackdrop: View {
   }
 }
 
-struct TouchDown: ButtonStyle {
-  @Environment(\.accessibilityReduceMotion) var reduce
-  @AppStorage("still") private var still = false
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.contentShape(Rectangle())
-      .scaleEffect(configuration.isPressed && !reduce && !still ? 0.96 : 1)
-      .opacity(configuration.isPressed ? 0.65 : 1)
-      .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.12), value: configuration.isPressed)
-  }
-}
-
 extension View {
   @ViewBuilder func crystal<S: Shape>(_ shape: S) -> some View {
     #if os(tvOS)
@@ -64,22 +53,8 @@ extension View {
   @ViewBuilder func primaryActionStyle() -> some View {
     #if os(tvOS)
       buttonStyle(RemoteStyle(kind: .primary)).focusEffectDisabled()
-    #elseif os(macOS)
-      // Keep a solid fill even when AppKit de-emphasizes an inactive window.
-      buttonStyle(SolidAction())
     #else
-      buttonStyle(.borderedProminent).tint(ink).foregroundStyle(paper).buttonBorderShape(.capsule)
+      buttonStyle(GalleryButtonStyle(.primary))
     #endif
   }
 }
-
-#if os(macOS)
-  private struct SolidAction: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-      configuration.label.font(.headline)
-        .padding(.horizontal, 22).frame(minHeight: 46)
-        .foregroundStyle(paper).background(ink, in: Capsule())
-        .contentShape(Capsule()).opacity(configuration.isPressed ? 0.78 : 1)
-    }
-  }
-#endif

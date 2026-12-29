@@ -9,7 +9,7 @@ import SwiftUI
 #endif
 
 @MainActor @Observable final class Navigation {
-  enum Destination { case settings, find, back, shelf, player }
+  enum Destination { case settings, find, back, shelf, player, lyrics }
   var destination: Destination?
 }
 
@@ -26,7 +26,7 @@ import SwiftUI
       defaults.set(true, forKey: "readAlong")
     }
     if RoomMode(rawValue: defaults.string(forKey: "roomMode") ?? "") == nil {
-      defaults.set(RoomMode.gallery.rawValue, forKey: "roomMode")
+      defaults.set(RoomMode.world.rawValue, forKey: "roomMode")
     }
   }
   @State private var session = ListeningSession.application()
@@ -57,21 +57,26 @@ import SwiftUI
             Button("Settings…") { route(.settings) }.keyboardShortcut(",", modifiers: .command)
           }
           CommandMenu("Listening") {
+            Button(session.isApple ? "Show Lyrics" : "Open Live Gallery") {
+              route(.lyrics)
+            }.keyboardShortcut("l", modifiers: .command).disabled(session.spotify.busy || session.requesting)
             Button("Find in Library") { route(.find) }.keyboardShortcut("f", modifiers: .command)
+              .disabled(!session.hasLibrary)
             Button("Back") { route(.back) }.keyboardShortcut("[", modifiers: .command)
             Button("Now Playing") { route(.player) }.keyboardShortcut("1", modifiers: .command)
-            Button("Record Shelf") { route(.shelf) }.keyboardShortcut("2", modifiers: .command)
+              .disabled(!session.connected)
+            Button(session.spotify.readingDesktop ? "Leave Live Gallery" : "Open Library") {
+              route(.shelf)
+            }.keyboardShortcut("2", modifiers: .command).disabled(!session.connected)
             Button("Mini Player") { openWindow(id: "mini") }.keyboardShortcut(
               "m", modifiers: [.command, .shift])
           }
         }
       Window("Mini Player", id: "mini") {
-        CompactPlayer(session: session, menu: false)
+        CompactPlayer(session: session) { route(.lyrics) }
+          .onOpenURL { session.spotify.receive($0) }
       }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize).windowLevel(.floating)
         .defaultLaunchBehavior(.suppressed)
-      MenuBarExtra("Aksara", systemImage: "waveform") {
-        CompactPlayer(session: session, menu: true)
-      }.menuBarExtraStyle(.window)
     #else
       WindowGroup { StreamHome(session: session, navigation: navigation) }
     #endif
@@ -96,13 +101,92 @@ struct StreamHome: View {
   @AppStorage("still") private var still = false
   @State private var settings = false
   @State private var browsing = false
+  @State private var showShelfWhileChecking = false
+  @State private var following = false
   @State private var visit: UUID?
+  @State private var galleryIndex = 0
+  #if os(macOS)
+    @State private var galleryControls = GalleryControls()
+  #endif
   private var exhibition: Bool { visit != nil }
   // Preserve the stage across an empty playback sample during Spotify Connect handoff.
   @State private var immersive = false
   @AppStorage("keepControls") private var keepControls = false
   @State private var awaitingStart = true
   @State private var continuity = CurrentStage()
+  private func openGallery() {
+    #if os(macOS)
+      showLyrics()
+    #else
+      spotify.connect(spotify.savedClient)
+    #endif
+  }
+
+  /// Viewing an idle player must never start playback or choose a speaker.
+  private func showLyrics() {
+    #if os(macOS)
+      if !session.connected && !session.requesting && !session.isApple {
+        spotify.startReadingDesktop()
+      }
+    #endif
+    guard session.connected else { return }
+    if !session.lyricsEnabled { session.enableLyrics(true) }
+    enterGallery()
+  }
+
+  private func enterGallery() {
+    options = false
+    settings = false
+    find = 0
+    browsing = false
+    following = true
+    awaitingStart = true
+    revealPerformance()
+  }
+
+  private func returnToShelf() {
+    following = false
+    find = 0
+    immersive = false
+    #if os(macOS)
+      galleryControls.autoHide(false)
+      if spotify.readingDesktop {
+        spotify.stopReadingDesktop()
+        browsing = false
+        return
+      }
+    #endif
+    browsing = true
+  }
+
+  private var waitingMessage: String {
+    if spotify.readingDesktop { return spotify.message }
+    if session.message == "Private session" { return "Lyrics are paused for this private session." }
+    if session.message == "Pick a record to play" || session.isApple {
+      return "Play a song in " + session.source.rawValue + " and the lyrics will appear here."
+    }
+    return session.message
+  }
+
+  private var awaitingPlayback: some View {
+    ZStack {
+      Stage(score: .instrumental, time: 9_000_000, still: true,
+        design: StageDesign(pair: ScenePair.all[54]), overrideMode: .world)
+        .ignoresSafeArea().accessibilityHidden(true)
+      Color.black.opacity(0.52).ignoresSafeArea()
+      VStack(spacing: television ? 30 : 16) {
+        Text("Now Playing").font(.system(size: television ? 84 : 46, design: .serif))
+        Text(waitingMessage)
+          .font(television ? .title3 : .body).foregroundStyle(ink.opacity(0.85))
+          .frame(maxWidth: television ? 960 : 440)
+        Button(spotify.readingDesktop ? "Done" : "Record shelf", action: returnToShelf)
+          .tabStyle().frame(minHeight: 44)
+      }.multilineTextAlignment(.center).padding(30)
+    }
+    #if os(tvOS)
+      .onExitCommand(perform: returnToShelf)
+    #endif
+  }
   private var automaticStage: Bool {
     #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
       if previewArguments.contains("--controls") || previewArguments.contains("--options") {
@@ -130,11 +214,7 @@ struct StreamHome: View {
   private func performance(_ track: PlayingTrack) -> some View {
     var view = NowPlaying(
       session: session, track: track, settings: { settings = true },
-      library: {
-        find = 0
-        immersive = false
-        browsing = true
-      }, hidden: $immersive, options: $options, continuity: continuity)
+      library: returnToShelf, hidden: $immersive, options: $options, continuity: continuity)
     #if !os(tvOS)
       view.projectionOnly = browsing || cueing != nil || phase == .background
     #endif
@@ -156,28 +236,32 @@ struct StreamHome: View {
     ZStack {
       paper.ignoresSafeArea()
       if !session.connected {
-        ArtEntrance(enter: { visit = UUID() }) {
-          Connection(spotify: spotify, leading: true).disabled(session.requesting)
-          #if AKSARA_APPLE_MUSIC
-            if !spotify.busy { AppleConnection(session: session) }
-          #endif
-        }
+        GalleryEntrance(
+          session: session, index: $galleryIndex, open: openGallery, enter: { visit = UUID() })
       } else if let track = session.sequence.snapshot, (!browsing && cueing == nil) || projecting {
         performance(track)
+      } else if following && !browsing && cueing == nil {
+        if !session.isApple {
+          GalleryWaiting(
+            index: galleryIndex, spotify: spotify, message: waitingMessage,
+            leave: returnToShelf, settings: { settings = true }, options: $options)
+        } else {
+          awaitingPlayback
+        }
       } else if !browsing && immersive && cueing == nil {
         waitingRoom
-      } else if !browsing && session.checking && cueing == nil {
+      } else if !browsing && session.checking && !showShelfWhileChecking && cueing == nil {
         Pressing(title: "", side: television ? 350 : 170).opacity(0.48)
           .accessibilityElement(children: .ignore).accessibilityLabel("Checking Spotify")
       }
       if session.connected
         && (browsing
           || (session.sequence.snapshot == nil && cueing == nil
-            && !immersive && !session.checking))
+            && !following && !immersive && (!session.checking || showShelfWhileChecking)))
       {
         CollectionView(
           session: session, settings: { settings = true }, exhibit: { visit = UUID() },
-          now: {
+          lyrics: showLyrics, now: {
             browsing = false
             awaitingStart = true
             revealPerformance()
@@ -194,6 +278,7 @@ struct StreamHome: View {
     .animation(reduce || still ? nil : .easeOut(duration: 0.23), value: browsing)
     .animation(reduce || still ? nil : .easeInOut(duration: 0.26), value: cueing?.id)
     .onChange(of: browsing) {
+      if browsing { following = false }
       options = false
       revealPerformance()
     }
@@ -202,6 +287,10 @@ struct StreamHome: View {
     .onChange(of: settings) { revealPerformance() }
     .onChange(of: session.sequence.snapshot?.song) {
       options = false
+      #if os(macOS)
+        if session.sequence.snapshot == nil { galleryControls.autoHide(false) }
+      #endif
+      if following && session.sequence.snapshot == nil { immersive = false; awaitingStart = true }
       if continuity.snapshot?.song != session.sequence.snapshot?.song { continuity.snapshot = nil }
     }
 
@@ -223,8 +312,19 @@ struct StreamHome: View {
     }
     .preferredColorScheme(.dark).foregroundStyle(ink).tint(ink)
     #if os(macOS)
+      .environment(galleryControls)
       .background(
-        PlayerWindowKeys(escape: { navigation.destination = .back }, togglePlayback: playShortcut)
+        PlayerWindowKeys(
+          gallery: galleryControls,
+          escape: { window in
+            if !options && !immersive && !browsing && window.styleMask.contains(.fullScreen) {
+              window.toggleFullScreen(nil)
+            } else if galleryControls.resting {
+              galleryControls.reveal()
+            } else {
+              navigation.destination = .back
+            }
+          }, tab: { galleryControls.keyboard() }, togglePlayback: playShortcut)
       )
     #endif
   }
@@ -259,21 +359,22 @@ struct StreamHome: View {
         guard let target else { return }
         navigation.destination = nil
         switch target {
+        case .lyrics: showLyrics()
         case .settings:
           options = false
           settings = true
         case .shelf:
           settings = false
-          find = 0
-          immersive = false
-          browsing = true
+          returnToShelf()
         case .find:
+          following = false
           settings = false
           immersive = false
           browsing = true
           find += 1
         case .player:
           settings = false
+          following = session.connected
           browsing = false
         case .back:
           if spotify.choosingOutput {
@@ -284,6 +385,8 @@ struct StreamHome: View {
             settings = false
           } else if immersive {
             immersive = false
+          } else if following {
+            returnToShelf()
           } else if browsing || session.track == nil {
             back += 1
           } else {
@@ -310,23 +413,29 @@ struct StreamHome: View {
       } message: {
         Text(session.feedback ?? "")
       }
-      .onOpenURL { spotify.receive($0) }
   }
 
   var body: some View {
     ZStack {
       if let visit {
-        Exhibition { self.visit = nil }.id(visit)
+        Exhibition(startAt: galleryIndex) { self.visit = nil }.id(visit)
       } else {
         navigationLayer
       }
     }
+    .onOpenURL { spotify.receive($0) }
     .animation(still || reduce ? nil : .easeInOut(duration: 0.42), value: exhibition)
     .onChange(of: navigation.destination) {
       if exhibition && navigation.destination != nil { visit = nil }
     }
     #if os(macOS)
-      .onDisappear { session.visible("player", false) }
+      .onDisappear {
+        // Closing this viewer also ends its optional Automation session.
+        // Reopening a mini player must never start a new local read.
+        galleryControls.autoHide(false)
+        spotify.stopReadingDesktop()
+        session.visible("player", false)
+      }
     #endif
       #if !os(tvOS)
         .modifier(OutputLifecycle(playback: session))
@@ -340,11 +449,13 @@ struct StreamHome: View {
       )
       .task(id: session.connected && session.checking) {
         // A slow status request must not block browsing.
+        showShelfWhileChecking = false
         guard session.connected, session.checking else { return }
         do { try await Task.sleep(for: .seconds(2)) } catch { return }
-        if session.checking && !immersive && !Task.isCancelled { browsing = true }
+        if session.checking && !immersive && !Task.isCancelled { showShelfWhileChecking = true }
       }
       .onChange(of: session.source) {
+        following = false
         options = false
         settings = false
         cueing = nil
@@ -373,6 +484,7 @@ struct StreamHome: View {
       .onChange(of: session.connected) {
         cueing = nil
         if !session.connected {
+          following = false
           continuity.snapshot = nil
           awaitingStart = true
           immersive = false
@@ -381,6 +493,20 @@ struct StreamHome: View {
         }
       }
       .onChange(of: session.hasLibrary) { if session.hasLibrary { settings = false } }
+      #if os(macOS)
+        // Only a new sign-in should open the library. Restoring a grant or
+        // refreshing it in the background must never interrupt the artwork.
+        .onChange(of: spotify.completedSignIn) {
+          guard !session.isApple, session.hasLibrary else { return }
+          settings = false
+          returnToShelf()
+        }
+      #else
+        .onChange(of: spotify.completedSignIn) {
+          // A completed login should respect any existing lyric preference.
+          if !session.isApple && session.connected { enterGallery() }
+        }
+      #endif
       .onChange(of: phase, initial: true) { _, current in
         #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
           if !session.isApple && previewArguments.contains("--welcome") { return }
@@ -436,7 +562,7 @@ struct Connection: View {
           spotify.connect(spotify.savedClient)
         } label: {
           Label(
-            spotify.connected ? "Update Spotify access" : "Connect Spotify",
+            spotify.connected ? "Update Spotify access" : spotifySignInLabel,
             systemImage: "headphones"
           )
           #if os(tvOS)
@@ -466,6 +592,14 @@ struct Connection: View {
         }
       }
     }
+  }
+
+  private var spotifySignInLabel: String {
+    #if os(macOS)
+      "Sign in to Spotify"
+    #else
+      "Connect Spotify"
+    #endif
   }
 }
 
@@ -552,7 +686,12 @@ struct Preferences: View {
             "When lyrics are on, Aksara sends the song title, artist, album and length to LRCLIB. Art is chosen on this device."
           )
         }
-        if !session.isApple {
+        #if os(macOS)
+          if !session.isApple && !spotify.connected {
+            Section("Spotify") { GallerySignIn(spotify: spotify) }
+          }
+        #endif
+        if !session.isApple && spotify.connected && !spotify.readingDesktop {
           #if os(iOS)
             Section {
               NavigationLink {

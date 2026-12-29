@@ -45,11 +45,58 @@ import XCTest
     }
   #endif
 
+  func testFollowNowPlaying() async throws {
+    continueAfterFailure = false
+    app.launchArguments = [
+      "--proof", "--preview-library", "--metadata-proof", "--controls", "--initial-gallery",
+      "--search-proof", "-automaticDirection", "YES", "-roomMode", "World", "-readAlong", "NO",
+    ]
+    app.launch()
+    let viewer = "Live Gallery"
+    let waiting = "Live Gallery"
+    XCTAssertTrue(app.buttons[viewer].waitForExistence(timeout: 7))
+    XCTAssertFalse(app.buttons["Recognize music"].exists)
+    #if os(tvOS)
+      press(viewer, .right)
+    #else
+      app.buttons[viewer].activateArtControl()
+    #endif
+    XCTAssertTrue(app.staticTexts[waiting].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Open library"].exists)
+    #if os(macOS)
+      XCTAssertTrue(app.buttons["More"].exists)
+      XCTAssertTrue(app.buttons["Enter Full Screen"].exists || app.buttons["Exit Full Screen"].exists)
+      XCTAssertFalse(app.buttons["Sign in to Spotify"].exists)
+    #endif
+    XCTAssertFalse(app.buttons["Share audio"].exists)
+    XCTAssertFalse(app.buttons["Listen with microphone"].exists)
+    XCTAssertFalse(app.buttons["Choose speaker"].exists)
+    try await capture("WaitingForPlayer")
+    // The report starts 21 seconds into the song. Matching the first line
+    // would reveal a disconnected presentation clock.
+    XCTAssertTrue(ink.wait(for: \.label, toEqual: "Lanterns drift across the bay", timeout: 23))
+    // Exact lookup misses. Search completes after the 4.3s opening. All
+    // platforms must show the lyric match, not the provisional Rainy Loft.
+    let resolved = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier == %@ AND value CONTAINS %@", "kinetic-ink", "Midnight Harbour"))
+    XCTAssertTrue(resolved.firstMatch.waitForExistence(timeout: 4), app.debugDescription)
+    XCTAssertTrue(app.buttons["Pause"].exists)
+    XCTAssertTrue(app.buttons["Playlists"].exists)
+    XCTAssertTrue(app.buttons["More"].exists)
+    XCTAssertFalse(app.buttons["Lyrics"].exists)
+    XCTAssertFalse(app.buttons["Open Library"].exists)
+    try await capture("FollowingPlayer")
+    XCTAssertTrue(ink.wait(for: \.label, toEqual: "The ferry turns to silver", timeout: 15))
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 4))
+    XCTAssertFalse(app.staticTexts[waiting].exists)
+  }
+
   func testPrivacyBeforeEntry() throws {
     continueAfterFailure = false
     launch()
     #if os(tvOS)
-      press("Privacy & credits", .down)
+      remote.press(.down)
+      press("Privacy & credits", .right)
     #else
       app.buttons["Privacy & credits"].activateArtControl()
     #endif
@@ -73,7 +120,7 @@ import XCTest
       launch()
       XCTAssertTrue(app.buttons["Enter exhibition"].waitForExistence(timeout: 10))
       try await Task.sleep(for: .seconds(5))
-      press("Enter exhibition", .up)
+      press("Enter exhibition", .down)
       XCTAssertTrue(ink.waitForExistence(timeout: 6))
       try await Task.sleep(for: .seconds(5))
       press("View · World", .down)
@@ -101,11 +148,16 @@ import XCTest
     launch()
     let enter = app.buttons["Enter exhibition"]
     XCTAssertTrue(enter.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Connect Spotify"].exists)
+    #if os(macOS)
+      XCTAssertTrue(app.buttons["Open Live Gallery"].exists)
+      XCTAssertTrue(app.buttons["Sign in to Spotify"].exists)
+    #else
+      XCTAssertTrue(app.buttons["Open Live Gallery"].exists)
+    #endif
     XCTAssertTrue(app.buttons["Privacy & credits"].exists)
     try await capture("Entrance")
     #if os(tvOS)
-      press("Enter exhibition", .up)
+      press("Enter exhibition", .down)
     #else
       enter.activateArtControl()
     #endif

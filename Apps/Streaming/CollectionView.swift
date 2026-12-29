@@ -194,7 +194,7 @@ private struct FindRecord: View {
 
 struct CollectionView: View {
   let session: ListeningSession
-  let settings, exhibit, now: () -> Void
+  let settings, exhibit, lyrics, now: () -> Void
   let find, back: Int
   let start: (Release, Release?) -> Void
   @State private var page = CollectionPage()
@@ -271,7 +271,11 @@ struct CollectionView: View {
     GeometryReader { box in
       let w = box.size.width
       let margin: CGFloat = television ? 48 : w < 600 ? 16 : 44
-      let wide = w > 680
+      #if os(macOS)
+        let wide = w > 1050
+      #else
+        let wide = w > 680
+      #endif
       ZStack {
         VStack(spacing: 0) {
           header(wide: wide).padding(.horizontal, margin)
@@ -402,7 +406,7 @@ struct CollectionView: View {
       .onExitCommand(
         perform: opened == nil && session.track == nil && !page.searching ? nil : { exitPage() })
     #else
-      .buttonStyle(.plain)
+      .galleryRowStyle()
     #endif
   }
   private var selectionCaption: some View {
@@ -445,6 +449,21 @@ struct CollectionView: View {
         }.transportStyle().accessibilityLabel(page.searching ? "Close search" : "Find").help(
           "Find or sort")
       }
+      if !session.isApple {
+        Button(action: lyrics) {
+          HStack(spacing: television ? 12 : 7) {
+            Image(systemName: "waveform")
+            if wide || television {
+              Text("Live Gallery").font(.system(size: television ? 29 : 14, weight: .semibold))
+            }
+          }
+          .padding(.horizontal, television ? 24 : wide ? 10 : 0)
+          .frame(minWidth: 44, minHeight: 44).fixedSize()
+        }.transportStyle().accessibilityLabel("Live Gallery")
+          .help("Open the artwork and lyrics for Now Playing")
+      } else {
+        showLyrics
+      }
       Button(action: exhibit) {
         ViewThatFits(in: .horizontal) {
           if wide {
@@ -459,6 +478,12 @@ struct CollectionView: View {
         Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44)
       }.transportStyle().accessibilityLabel("Settings").help("Settings")
     }.font(.system(size: television ? 32 : 18, weight: .medium))
+  }
+  private var showLyrics: some View {
+    Button(action: lyrics) {
+      Image(systemName: "quote.bubble").frame(minWidth: 44, minHeight: 44)
+    }.transportStyle().accessibilityLabel("Show lyrics")
+      .help("Show lyrics for Now Playing").accessibilityHint("Follow the current song without starting playback.")
   }
   private func section(_ name: String, on: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
@@ -482,12 +507,20 @@ struct CollectionView: View {
       }
     }
   }
+  private var libraryTitle: String {
+    if session.isApple { return "Apple Music" }
+    #if os(macOS)
+      return "Library"
+    #else
+      return "Record shelf"
+    #endif
+  }
   private func header(wide: Bool) -> some View {
     VStack(spacing: 0) {
       HStack(spacing: 0) {
         HStack(spacing: 10) {
           AksaraMark().frame(width: television ? 52 : 32, height: television ? 52 : 32)
-          Text(session.isApple ? "Apple Music" : "Record shelf").font(
+          Text(libraryTitle).font(
             .system(size: television ? 39 : 23, weight: .medium, design: .serif)
           )
           .tracking(-0.65).lineLimit(1).minimumScaleFactor(0.7)
@@ -675,8 +708,8 @@ private struct ShelfJacket: View {
         }
       }
       .animation(motion ? .spring(duration: 0.19, bounce: 0.025) : nil, value: up)
-      #if os(macOS)
-        .onHover { hover = $0 }
+      #if !os(tvOS)
+        .onHover { hover = $0 }.onDisappear { hover = false }
       #endif
   }
 }
@@ -840,6 +873,13 @@ private struct NowSpinning: View {
   let wide: Bool
   let action: () -> Void
   let resume: (() -> Void)?
+  private var jacketInset: CGFloat {
+    #if os(macOS)
+      6
+    #else
+      0
+    #endif
+  }
   var body: some View {
     HStack(spacing: television ? 32 : 14) {
       Button(action: action) {
@@ -860,7 +900,9 @@ private struct NowSpinning: View {
           .labelStyle(.titleAndIcon).font(television ? .headline : .subheadline.weight(.semibold))
           .fixedSize().foregroundStyle(brass)
           Image(systemName: "chevron.up").font(.footnote).foregroundStyle(brass)
-        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .padding(.vertical, jacketInset)
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
       }.outlineStyle()
         .accessibilityLabel(
           "Now playing, " + track.song.title + ", " + track.artists + ", " + track.outputLabel)
@@ -870,11 +912,17 @@ private struct NowSpinning: View {
             width: television ? 70 : 44, height: television ? 70 : 44
           )
           .background(.white.opacity(0.15), in: Circle())
-        }.tabStyle().accessibilityLabel("Resume").help("Resume playback")
+        }
+        #if os(macOS)
+          .transportStyle()
+        #else
+          .tabStyle()
+        #endif
+        .accessibilityLabel("Resume").help("Resume playback")
       }
     }
     .padding(.horizontal, television ? 54 : wide ? 46 : 18).padding(
-      .vertical, television ? 9 : 10
+      .vertical, television ? 9 : 10 - jacketInset
     )
     .background(Color(pigment: 0x151310).ignoresSafeArea(edges: [.horizontal, .bottom]))
     .overlay(alignment: .top) { Divider() }

@@ -13,21 +13,27 @@
     let shift, arrived: Micros
     let revealed: Micros?
     let still, larger, reading: Bool
-    var rehearsal: Micros?
+    #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+      var rehearsal: Micros?
+      var rehearsalDuration: Micros = 20_000_000
+    #endif
 
     static func == (a: Self, b: Self) -> Bool {
-      a.song == b.song && a.score?.cues == b.score?.cues && a.style.pair == b.style.pair
+      #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+        if a.rehearsal != b.rehearsal || a.rehearsalDuration != b.rehearsalDuration { return false }
+      #endif
+      return a.song == b.song && a.score?.cues == b.score?.cues && a.style.pair == b.style.pair
         && a.style.hues == b.style.hues && a.style.analysis?.source == b.style.analysis?.source
         && a.style.pace == b.style.pace && a.style.contrast == b.style.contrast
         && a.arrived == b.arrived && a.revealed == b.revealed
         && a.mode == b.mode && a.shift == b.shift && a.still == b.still
-        && a.larger == b.larger && a.reading == b.reading && a.rehearsal == b.rehearsal
+        && a.larger == b.larger && a.reading == b.reading
     }
 
     @MainActor func time(_ session: ListeningSession) -> Micros? {
       guard session.lyricsEnabled, let track = session.track, track.song == song else { return nil }
       #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-        if let rehearsal { return (uptime() - rehearsal) % 20_000_000 - shift }
+        if let rehearsal { return (uptime() - rehearsal) % rehearsalDuration - shift }
       #endif
       return track.position(at: uptime()).map { $0 - shift }
     }
@@ -124,42 +130,38 @@
     @Binding var hidden: Bool
     @State private var sharing = false
 
+    private func togglePicture() {
+      if output.floating { output.pip.stop() } else { output.pip.start(playback) }
+      options = false
+    }
+
     var body: some View {
-      HStack(spacing: 12) {
-        Button {
-          if output.floating { output.pip.stop() } else { output.pip.start(playback) }
-          options = false
-        } label: {
-          Label(
-            output.floating ? "Close Picture in Picture" : "Picture in Picture",
-            systemImage: output.floating ? "pip.exit" : "pip.enter"
-          )
-          .frame(minHeight: 44)
-        }.tabStyle()
+      let title = output.floating ? "Close Picture in Picture" : "Picture in Picture"
+      let icon = output.floating ? "pip.exit" : "pip.enter"
+      #if os(macOS)
+        GalleryMenuItem(label: title, icon: icon, action: togglePicture)
           .disabled(!PhonePicture.supported)
-        Spacer(minLength: 0)
-        #if os(macOS)
-          AirPlayControl(playback: playback, cast: output.cast)
-        #else
-          Button {
+        AirPlayControl(playback: playback, cast: output.cast)
+      #else
+        VStack(spacing: 2) {
+          GalleryMenuItem(label: title, icon: icon, action: togglePicture)
+            .disabled(!PhonePicture.supported)
+          GalleryMenuItem(label: output.external ? "On display" : "AirPlay", icon: "airplayvideo") {
             sharing = true
-          } label: {
-            Label(output.external ? "On display" : "AirPlay", systemImage: "airplayvideo")
-              .frame(minHeight: 44)
-          }.tabStyle()
-            .confirmationDialog("AirPlay", isPresented: $sharing, titleVisibility: .visible) {
-              Button("Show fullscreen") {
-                options = false
-                hidden = true
-              }
-              Button("Cancel", role: .cancel) {}
-            } message: {
-              Text(
-                "Choose Screen Mirroring in Control Center, then select your TV. Keep this app open. For a mirrored screen, turn your phone sideways and use fullscreen."
-              )
+          }
+          .confirmationDialog("AirPlay", isPresented: $sharing, titleVisibility: .visible) {
+            Button("Show fullscreen") {
+              options = false
+              hidden = true
             }
-        #endif
-      }
+            Button("Cancel", role: .cancel) {}
+          } message: {
+            Text(
+              "Choose Screen Mirroring in Control Center, then select your TV. Keep this app open. For a mirrored screen, turn your phone sideways and use fullscreen."
+            )
+          }
+        }
+      #endif
     }
   }
 #endif

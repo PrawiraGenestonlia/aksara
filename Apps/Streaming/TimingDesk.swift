@@ -8,7 +8,9 @@ import SwiftUI
     private static var silent: Bool {
       previewArguments.contains("--proof") || previewArguments.contains("--apple-proof")
     }
-    private static let fixture = LyricsLibrary.simulated { request in
+    private static let fixture = LyricsLibrary.simulated(
+      delay: previewArguments.contains("--search-proof") ? .milliseconds(2200) : .milliseconds(120)
+    ) { request in
       guard let url = request.url,
         let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
       else { throw LyricsLibrary.Failure.invalid }
@@ -17,10 +19,12 @@ import SwiftUI
       let title = fields["track_name"] ?? ""
       let opening =
         title == "Quiet Crossing" ? "The ferry turns to silver" : "A ripple on the water"
+      let delayed = previewArguments.contains("--search-proof") && title == "After Rain"
+      if delayed && parts.path == "/api/get" { throw LyricsLibrary.Failure.missing }
       let row: [String: Any] = [
         "id": 7, "trackName": title, "artistName": fields["artist_name"] ?? "",
         "albumName": fields["album_name"] ?? "Harbour", "instrumental": false,
-        "duration": Double(fields["duration"] ?? "") ?? 186,
+        "duration": Double(fields["duration"] ?? "") ?? (delayed ? 120 : 186),
         "syncedLyrics":
           "[00:00.00]\(opening)\n[00:06.00]Fold the moon into the tide\n[00:12.00]The last boat slips away\n[00:20.00]Lanterns drift across the bay\n[00:32.00]Carry the light\n[00:46.00]Follow the current",
       ]

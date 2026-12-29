@@ -59,8 +59,9 @@ struct Exhibition: View {
     generation += 1
   }
 
-  init(write: Bool = false, leave: @escaping () -> Void) {
+  init(write: Bool = false, startAt index: Int = 0, leave: @escaping () -> Void) {
     _writing = State(initialValue: write)
+    _index = State(initialValue: index)
     self.leave = leave
   }
 
@@ -210,14 +211,10 @@ struct Exhibition: View {
       #if os(tvOS)
         .focusSection()
         .onMoveCommand { direction in
-          let items: [Target] = [.mode, .previous, .pause, .next, .words, .hide]
-          let current = items.firstIndex(of: focus ?? .mode) ?? 0
-          switch direction {
-          case .up: focus = current < 3 ? .done : .write
-          case .left: focus = items[max(current - 1, 0)]
-          case .right: focus = items[min(current + 1, items.count - 1)]
-          default: break
-          }
+          // tvOS already advances between adjacent buttons. Reading the newly
+          // focused button and advancing it again can skip an entire control.
+          guard direction == .up else { return }
+          focus = focus == .mode || focus == .previous || focus == .pause ? .done : .write
         }
       #endif
     }

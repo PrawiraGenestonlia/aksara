@@ -31,6 +31,19 @@ import Metal
       valid, "Run bash Tools/verse-proof.sh --build-index after changing a reference caption")
     print("Bundled mood and scene index agrees with fresh local inference")
     let director = LocalDirection(directory: path)
+    // The same track runs through the real player on the phone and TV simulators.
+    let follow = try Importer.read(
+      "[00:00.00]A ripple on the water\n[00:06.00]Fold the moon into the tide\n[00:12.00]The last boat slips away\n[00:20.00]Lanterns drift across the bay\n[00:32.00]Carry the light\n[00:46.00]Follow the current",
+      duration: 120_000_000)
+    let matched = try await director.read(follow)!
+    let opening = StageDesign(
+      song: Recording(
+        id: "afterRain", title: "After Rain", artist: "Still Water", duration: 120_000_000))
+    let placeholder = opening.playback(reading: nil, local: nil, displayed: nil, revealed: false)
+    let final = opening.playback(
+      reading: follow.reading, local: matched, displayed: placeholder, revealed: true)
+    precondition(final.pair.world.name == "Midnight Harbour" && final.pair != placeholder.pair)
+    print("Follow before", placeholder.pair.title, "resolved", final.pair.title)
     let study = [
       "The moon watches over us\nA thousand stars come out tonight\nWe dream beneath the dark sky",
       "I miss you more each day\nThe house is empty since you went away\nI feel so sad and alone",
@@ -67,6 +80,11 @@ import Metal
       precondition(style.pair == pair && style.edition == pair.gallery)
     }
     print("65 Gallery plates, 65 world links, 65 pin round trips and collection filters verified")
+    // Reproduce both Spotify paths. The desktop app provides the same ID,
+    // a single credits string, a rounded duration and no cover. The signed-in
+    // path has individual artists and artwork that may arrive in either order.
+    var parity = 0
+    var distinct = Set<Int>()
     var total = 0
     var subjects = Set<SongReading.Mood>()
     var runs = [ArtReading]()
@@ -74,10 +92,44 @@ import Metal
       let source = rows.split(separator: "\n").enumerated().map {
         "[00:0\($0.offset*4)]\($0.element)"
       }.joined(separator: "\n")
-      let score = try Importer.read(source, duration: 12_000_000)
+      let score = try Importer.read(source, duration: 12_380_000)
       let start = Date()
       let result = try await director.read(score)!
       runs.append(result)
+      let desktopScore = try Importer.read(source, duration: 12_000_000)
+      let desktopResult = try await director.read(desktopScore)!
+      for song in 0..<80 {
+        let id = "fixture" + String(song * 179 + i)
+        let mac = StageDesign(
+          song: Recording(
+            id: id, title: "Tide", artist: "Blue, Gold", album: "Dawn", duration: 12_000_000))
+        var web = StageDesign(
+          song: Recording(
+            id: id, title: "Tide", artist: "Blue", album: "Dawn", duration: 12_380_000))
+        let intro = mac.playback(reading: nil, local: nil, displayed: nil, revealed: false)
+        web.hues = [10, 190, 271]
+        web.contrast = Double(song % 2)
+        let signed = web.playback(
+          reading: score.reading, local: result, displayed: nil, revealed: false)
+        let desktop = mac.playback(
+          reading: desktopScore.reading, local: desktopResult, displayed: intro, revealed: true)
+        precondition(signed.pair == desktop.pair && signed.pace == desktop.pace)
+        precondition(signed.forWorld().pair == desktop.forWorld().pair)
+        precondition(
+          web.playback(reading: nil, local: nil, displayed: nil, revealed: false).pair == intro.pair
+        )
+        var refined = result
+        refined.theme = .city
+        refined.sentiment = -0.89
+        refined.group = 8
+        refined.source = "Optional refinement"
+        let updated = web.playback(
+          reading: score.reading, local: refined, displayed: signed, revealed: true)
+        precondition(updated.pair == signed.pair && updated.hues == signed.hues)
+        precondition(updated.analysis?.theme == .city)
+        distinct.insert(desktop.pair.id)
+        if intro.pair != desktop.pair { parity += 1 }
+      }
       if i < 4 { precondition(result.source.contains("MiniLM")) }
       var style = StageDesign(seed: 27)
       style.interpret(result)
@@ -240,6 +292,10 @@ import Metal
       precondition(warm ? local.sentiment > 0.11 : local.sentiment < -0.11)
       precondition(warm ? design.pair.valence >= 0 : design.pair.valence <= 0.1)
     }
+    print(
+      "480 desktop and signed-in pairs matched,", parity, "late corrections,", distinct.count,
+      "different Worlds")
+    precondition(parity > 0 && distinct.count >= 8)
     let settings: [(String, Set<Int>)] = [
       ("Our city is a wasteland|Dystopia in flames|A ruined wasteland", [8]),
       ("The undead rise|Zombies take over|Run from the undead", [23]),
@@ -265,9 +321,8 @@ import Metal
       let local = try await director.read(score)!
       var choices = Set<Int>()
       for seed in 1...40 {
-        var design = StageDesign(seed: seed * 631)
-        design.interpret(local)
-        design.select(score.reading, avoiding: [])
+        let design = StageDesign(seed: seed * 631).playback(
+          reading: score.reading, local: local, displayed: nil, revealed: false)
         choices.insert(design.pair.id)
         if expected.contains(design.pair.id) { aligned += 1 }
       }

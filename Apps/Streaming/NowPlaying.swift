@@ -2,6 +2,12 @@ import AksaraKit
 import AksaraServices
 import SwiftUI
 
+enum LyricNotice: String {
+  case instrumental = "Instrumental"
+  case missing = "No synced lyrics for this recording"
+  case unavailable = "Couldn’t load lyrics"
+}
+
 /// The shelf is a temporary excursion during a song. Retain one presentation
 /// in RAM only, scoped to the current recording and this player window.
 @MainActor final class CurrentStage {
@@ -13,7 +19,7 @@ import SwiftUI
     let style, cover: StageDesign?
     let recordTint: String?
     let automatic: Bool
-    let failure: String?
+    let failure: LyricNotice?
   }
   var snapshot: Snapshot?
 
@@ -53,17 +59,51 @@ struct NowPlaying: View {
   @AppStorage("automaticDirection") private var automatic = true
   @State private var result: LyricsLibrary.Result?
   @State private var matched: Recording?
-  @State private var failure: String?
+  @State private var failure: LyricNotice?
   @State private var attempt = 0
   @Binding var hidden: Bool
   @Binding var options: Bool
   @Environment(\.playerWindowFullscreen) private var fullscreenWindow
   @State private var readyAt: Micros?
   private var changing: Bool { session.changing }
+  private var readOnly: Bool { session.spotify.readingDesktop }
+  private var canFindLyrics: Bool {
+    galleryViewer && failure == .missing && score == nil && session.lyricsEnabled
+  }
+  @State private var recordVisible = true
+  #if os(macOS)
+    @Environment(GalleryControls.self) private var galleryControls
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var overWindowControl = false
+    @State private var overTools = false
+    @State private var overPlaylists = false
+    @State private var overTrack = false
+    @State private var overTransport = false
+    private var canRest: Bool {
+      galleryViewer && session.lyricsEnabled && !reading && track.playing && !hidden
+        && !options && !correcting && !voiceOver
+        && !overWindowControl && !overTools && !overPlaylists && !overTrack && !overTransport
+        && scrub == nil && !projectionOnly && failure != .unavailable
+    }
+  #endif
+  private var galleryViewer: Bool { !session.isApple }
+  #if os(macOS)
+    private var menuPresented: Bool { false }
+  #else
+    private var menuPresented: Bool { galleryViewer && options }
+  #endif
+  private var resting: Bool {
+    #if os(macOS)
+      galleryViewer && galleryControls.resting
+    #else
+      false
+    #endif
+  }
   #if os(tvOS)
     @FocusState private var focus: Focus?
     private enum Focus: Hashable {
-      case stage, expand, play, more, close, previous, next, view, lyrics, sing
+      case stage, expand, play, more, close, previous, next, view, lyrics, sing, mode
+      case choice(RoomMode)
     }
   #endif
   @AppStorage("readAlong") private var reading = false
@@ -75,6 +115,8 @@ struct NowPlaying: View {
   }
   @AppStorage("roomMode") private var mode: RoomMode = .gallery
   @State private var correcting = false
+  private enum MenuPage { case main, modes, lyrics }
+  @State private var page: MenuPage = .main
   @State private var lyricTools = false
   @State private var arrived = uptime()
   @State private var revealAt: Micros?
@@ -132,6 +174,15 @@ struct NowPlaying: View {
     calibration[timingKey] = offset
     UserDefaults.standard.set(calibration.data, forKey: timingStore)
   }
+  private func choose(_ choice: RoomMode) {
+    if choice != mode || reading { revealAt = uptime() }
+    withAnimation(motion ? .easeInOut(duration: 0.2) : nil) {
+      mode = choice
+      reading = false
+      options = false
+    }
+  }
+
   private func nextMode() {
     revealAt = uptime()
     withAnimation(motion ? .easeInOut(duration: 0.2) : nil) {
@@ -144,6 +195,8 @@ struct NowPlaying: View {
   @AppStorage("larger") private var larger = false
   @Environment(\.accessibilityReduceMotion) private var reduce
   #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
+    // A metadata fixture uses the real player clock and lyrics lookup.
+    private var staged: Bool { session.proof && !previewArguments.contains("--metadata-proof") }
     @State private var studyStart: Micros?
     @State private var previewStart =
       uptime() - Micros(min(48, max(0, UserDefaults.standard.integer(forKey: "studySecond"))))
@@ -160,7 +213,7 @@ struct NowPlaying: View {
   #endif
   private var score: Score? {
     #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-      if session.proof {
+      if staged {
         if previewArguments.contains("--field-study") { return ScenePreview.fieldStudy }
         if previewArguments.contains("--study-pair") { return ScenePreview.study }
         if track.song.title == "Cerulean" { return sea }
@@ -174,7 +227,7 @@ struct NowPlaying: View {
   }
   private var position: Micros? {
     #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-      if session.proof {
+      if staged {
         if previewArguments.contains("--field-study") {
           return studyStart.map { max(0, uptime() - $0) % 55_000_000 } ?? 0
         }
@@ -220,7 +273,12 @@ struct NowPlaying: View {
         shift: Micros(delay * 1000), arrived: arrived, revealed: revealAt, still: !motion,
         larger: larger, reading: reading)
       #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-        if session.proof { feed.rehearsal = studyStart ?? previewStart }
+        if staged {
+          feed.rehearsal = studyStart ?? previewStart
+          if previewArguments.contains("--tour") { feed.rehearsalDuration = 49_000_000 }
+          if previewArguments.contains("--study-pair") { feed.rehearsalDuration = 41_000_000 }
+          if previewArguments.contains("--field-study") { feed.rehearsalDuration = 55_000_000 }
+        }
       #endif
       return feed
     }
@@ -238,6 +296,12 @@ struct NowPlaying: View {
   private var canHide: Bool { session.lyricsEnabled && !plain }
   private var introOnly: Bool { score == nil && session.lyricsEnabled && !plain }
   private func showStage() {
+    #if os(macOS)
+      if resting {
+        galleryControls.reveal()
+        return
+      }
+    #endif
     if options { options = false } else if hidden || canHide { hidden.toggle() }
   }
   @ViewBuilder private var performanceLayer: some View {
@@ -292,7 +356,9 @@ struct NowPlaying: View {
       let zoom = WorldExchange(swap, at: host, from: previous?.visibility ?? 0, still: !portal)
       let leaving = zoom?.departing == true
       let style = leaving ? previous?.design ?? incoming : incoming
-      let chrome = !hidden
+      // In the gallery, controls float over the full-size print. Showing or
+      // hiding them must never re-typeset the current line or move the vinyl.
+      let chrome = !hidden && !galleryViewer
       let stageTime = leaving ? (previous?.position ?? t) + (zoom?.elapsed ?? 0) : t
       let slide =
         zoom?.slide ?? ((1 - min(exchange.arrival, exchange.placement)) * exchange.direction)
@@ -306,7 +372,7 @@ struct NowPlaying: View {
                 ? nil : lyrics ?? (session.lyricsEnabled ? Score.instrumental : nil),
             time: stageTime,
             still: still,
-            larger: larger, design: style, controls: !hidden,
+            larger: larger, design: style, controls: chrome,
             settled: !track.playing || scrub != nil
           )
           .visualEffect { content, geometry in
@@ -326,13 +392,17 @@ struct NowPlaying: View {
           WorldPressing(
             track: track, colors: StageColors(style: style.forWorld()), position: stageTime,
             visibility: show,
-            exchange: exchange, waiting: waiting || leaving, controls: !hidden, change: zoom)
+            exchange: exchange, waiting: waiting || leaving, controls: chrome, change: zoom
+          )
+          .accessibilityHidden(galleryViewer && !hidden && !resting && !recordVisible)
         } else if show > 0 {
           RecordWall().opacity(show * (mode == .midnight ? 0.28 : 0.84))
           Instrumental(
             track: track, position: now ?? 0, visibility: show, still: !motion,
-            lowLight: mode == .midnight, controls: !hidden, exchange: exchange,
-            outgoing: swap?.outgoing, sleeve: swap?.sleeve ?? recordTint, waiting: waiting)
+            lowLight: mode == .midnight, controls: chrome, exchange: exchange,
+            outgoing: swap?.outgoing, sleeve: swap?.sleeve ?? recordTint, waiting: waiting
+          )
+          .accessibilityHidden(galleryViewer && !hidden && !resting && !recordVisible)
         }
         if following && !smallText, let lyrics, show < 0.5 {
           SingAlong(
@@ -346,6 +416,11 @@ struct NowPlaying: View {
           continuity.lastSet = .init(design: incoming, position: t, visibility: show)
         }
       }
+      // The record already carries the title. Hand it to the footer at
+      // the same point that the renderer hands accessibility to the stage.
+      .onChange(of: show >= 0.5, initial: true) { _, visible in
+        recordVisible = visible
+      }
     }
   }
 
@@ -356,23 +431,64 @@ struct NowPlaying: View {
       ZStack {
         if !projectionOnly { performanceLayer }
         if !hidden && !projectionOnly {
-          VStack(spacing: compact ? 3 : 10) {
-            header(wide: wide)
-              .opacity(changing ? 0 : 1).accessibilityHidden(changing).allowsHitTesting(!changing)
+          if galleryViewer {
+            LinearGradient(
+              stops: [
+                .init(color: .black.opacity(0.24), location: 0),
+                .init(color: .clear, location: 0.17),
+                .init(color: .clear, location: 0.80),
+                .init(color: .black.opacity(0.72), location: 1),
+              ], startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            .opacity(resting ? 0 : 1)
+          }
+          // A tvOS panel owns focus exclusively. Unmount the buttons behind
+          // it so the remote cannot jump to a disappearing or disabled target.
+          if !television || !menuPresented {
+            VStack(spacing: compact ? 3 : 10) {
+              header(wide: wide)
+                .opacity(changing && !galleryViewer ? 0 : 1)
+                .accessibilityHidden(changing && !galleryViewer).allowsHitTesting(
+                  !changing || galleryViewer
+                )
+                #if os(tvOS)
+                  .focusSection()
+                #endif
+              content
+              Group {
+                if galleryViewer {
+                  galleryBar
+                } else {
+                  transport(wide: wide, compact: compact, roomy: box.size.width >= 370)
+                }
+              }
               #if os(tvOS)
                 .focusSection()
               #endif
-            content
-            transport(wide: wide, compact: compact, roomy: box.size.width >= 370)
-              #if os(tvOS)
-                .focusSection()
-              #endif
-          }.padding(.horizontal, television ? 70 : wide ? 34 : box.size.width < 332 ? 3 : 10)
-            .padding(.vertical, television ? 36 : compact ? 4 : 12)
-            .transition(motion ? .opacity.combined(with: .offset(y: 8)) : .identity)
+            }.padding(.horizontal, television ? 36 : wide ? 34 : box.size.width < 332 ? 8 : 18)
+              .padding(.vertical, television ? 24 : compact ? 4 : galleryViewer && wide ? 19 : 10)
+              .opacity(resting ? 0 : 1).disabled(menuPresented)
+              .allowsHitTesting(!resting && !menuPresented)
+              .accessibilityHidden(resting || menuPresented)
+              .transition(motion ? .opacity.combined(with: .offset(y: 8)) : .identity)
+          }
+          #if !os(macOS)
+            if menuPresented { galleryPanel }
+          #endif
         }
       }
       .animation(motion ? .easeOut(duration: 0.22) : nil, value: hidden)
+      .animation(motion && !television ? .easeOut(duration: 0.18) : nil, value: menuPresented)
+      #if os(macOS)
+        .animation(motion ? .easeInOut(duration: resting ? 0.62 : 0.18) : nil, value: resting)
+        .onChange(of: canRest, initial: true) { _, enabled in
+          galleryControls.autoHide(enabled)
+        }
+        .onContinuousHover { phase in
+          if galleryViewer && !hidden, case .active = phase { galleryControls.pointerMoved() }
+        }
+      #endif
     }.background(paper.ignoresSafeArea())
       #if !os(tvOS)
         .onChange(of: outputFeed, initial: true) { _, feed in
@@ -386,16 +502,39 @@ struct NowPlaying: View {
       #endif
       #if os(tvOS)
         .onExitCommand {
-          if options { options = false } else if hidden { hidden = false } else { library() }
+          if menuPresented && page != .main {
+            page = .main
+          } else if options {
+            options = false
+          } else if hidden {
+            hidden = false
+          } else {
+            library()
+          }
         }
         .onPlayPauseCommand { send(playCommand) }
         .onChange(of: hidden) { focus = hidden ? .stage : .expand }
         .onChange(of: options) {
-          focus =
-            options ? (lyricTools && score != nil ? .sing : .close) : (lyricTools ? .lyrics : .more)
+          if galleryViewer {
+            focus = hidden ? .stage : options ? .mode : .more
+          } else {
+            focus =
+              options
+              ? (lyricTools && score != nil ? .sing : .close) : (lyricTools ? .lyrics : .more)
+          }
+        }
+        .onChange(of: page) { old, next in
+          guard menuPresented else { return }
+          switch next {
+          case .main: focus = old == .lyrics ? .lyrics : .mode
+          case .modes: focus = .choice(mode)
+          case .lyrics: focus = score != nil ? .sing : .close
+          }
         }
         .onAppear {
-          if hidden {
+          if menuPresented {
+            focus = .mode
+          } else if hidden {
             focus = .stage
           } else if let swap = session.sequence.change, let landed = swap.confirmed,
             landed > swap.began, swap.outgoing != nil, uptime() - landed < 300_000
@@ -407,8 +546,9 @@ struct NowPlaying: View {
         }
         .buttonStyle(RemoteStyle(kind: .transport)).focusEffectDisabled()
       #else
-        .buttonStyle(TouchDown())
+        .transportStyle()
       #endif
+      .onChange(of: options) { if !options { page = .main } }
       .theater($correcting) {
         RecordingPicker(track: track, use: { picked = $0 }, alternative: picked?.name)
       }
@@ -441,10 +581,13 @@ struct NowPlaying: View {
         guard track.source == session.source else { return }
         if sampledSong == track.song && sampled != nil { return }
         var style = StageDesign(song: track.song)
-        style.select(nil, avoiding: [])
-        design = style
+        // A restored reading can predate its cover. Never overwrite it with
+        // the opening scene while that image is still on its way.
+        if design == nil {
+          design = style.playback(reading: nil, local: nil, displayed: nil, revealed: false)
+        }
         #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-          if session.proof {
+          if staged {
             if previewArguments.contains("--study-pair")
               || previewArguments.contains("--field-study")
             {
@@ -473,28 +616,14 @@ struct NowPlaying: View {
         guard track.source == session.source else { return }
         let loaded = sampledSong == track.song
         let base = (loaded ? sampled : nil) ?? StageDesign(song: track.song)
-        let current = score
+        let current = automatic ? score : nil
         @MainActor func present(_ reading: ArtReading?) {
-          var style = base
-          if let reading { style.interpret(reading) }
-          // A late lookup may tune the performance, but it cannot swap the
-          // set after the record leaves. This also covers an early mode tap.
-          let revealed = uptime() - arrived >= 4_300_000 || revealAt != nil
-          let refining = reading != nil && design?.analysis?.identity == reading?.identity
-          if let locked = design, revealed || refining {
-            let modelUpdate = refining && locked.analysis?.source != reading?.source
-            style.preserveSet(locked, lighting: revealed || modelUpdate)
-            if current != nil { ArtHistory.shared.remember(style) }
-          } else if let current {
-            ArtHistory.shared.select(&style, reading: current.reading)
-          } else {
-            style.select(nil, avoiding: [])
-          }
-          // Once a local reading has placed the scene, a slower model may
-          // refine mood and motion without repainting the set.
-          design = style
+          guard !Task.isCancelled, track.source == session.source else { return }
+          design = base.playback(
+            reading: current?.reading, local: reading, displayed: design,
+            revealed: uptime() - arrived >= 4_300_000 || revealAt != nil)
         }
-        guard automatic, let current else {
+        guard let current else {
           present(nil)
           return
         }
@@ -521,7 +650,7 @@ struct NowPlaying: View {
       }
       .task(id: Lookup(song: song, attempt: attempt)) {
         #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-          if session.proof { return }
+          if staged { return }
         #endif
         if let song, matched == song, result != nil, attempt == 0 { return }
         result = nil
@@ -530,7 +659,8 @@ struct NowPlaying: View {
         guard let song else { return }
         do {
           if attempt > 0 { await LyricSource.library.clear() }
-          let found = try await LyricSource.library.lookup(song, appID: LyricSource.appID)
+          let found = try await LyricSource.library.lookup(
+            song, appID: LyricSource.appID, credits: track.artists)
           try Task.checkCancellation()
           guard session.lyricsEnabled, session.sequence.snapshot?.song == song,
             track.source == session.source
@@ -542,9 +672,9 @@ struct NowPlaying: View {
         } catch {
           if !Task.isCancelled {
             switch error as? LyricsLibrary.Failure {
-            case .instrumental: failure = "Instrumental"
-            case .missing, .mismatch, .malformed: failure = "No synced lyrics for this recording"
-            default: failure = "Couldn’t load lyrics"
+            case .instrumental: failure = .instrumental
+            case .missing, .mismatch, .malformed: failure = .missing
+            default: failure = .unavailable
             }
           }
         }
@@ -562,7 +692,31 @@ struct NowPlaying: View {
     let attempt: Int
   }
 
-  private func header(wide: Bool) -> some View {
+  @ViewBuilder private func header(wide: Bool) -> some View {
+    if galleryViewer {
+      HStack(spacing: television ? 24 : 10) {
+        Spacer()
+        if !readOnly && !fullscreenWindow && !changing
+          && SpeakerName.display(track.device, type: track.deviceType) != "This Mac"
+        {
+          OutputLabel(track: track, concise: true)
+            .frame(maxWidth: television ? 530 : 250, alignment: .trailing)
+        }
+        #if os(macOS)
+          GalleryFullScreen()
+            .onHover { overWindowControl = $0 }.onDisappear { overWindowControl = false }
+        #else
+          if canHide {
+            expand(wide: wide, roomy: false).transportStyle()
+          }
+        #endif
+      }
+    } else {
+      playerHeader(wide: wide)
+    }
+  }
+
+  private func playerHeader(wide: Bool) -> some View {
     HStack(spacing: television ? 30 : 12) {
       Button(action: library) {
         HStack(spacing: television ? 22 : 12) {
@@ -614,26 +768,26 @@ struct NowPlaying: View {
         TimelineView(.animation(minimumInterval: 1 / 15.0)) { _ in
           LyricScroll(
             score: score, time: (position ?? 0) - Micros(delay * 1000), large: larger,
-            motion: motion, accent: brass
+            motion: motion, accent: brass, canSeek: !readOnly
           ) { send(.seek(max(0, $0 + Micros(delay * 1000)))) }
-        }.frame(maxWidth: 730)
+        }.frame(maxWidth: 730).accessibilityIdentifier("sing-along")
       #endif
     } else {
       Spacer(minLength: 0)
       if score == nil && !options {
-        if let failure {
+        if let failure, !canFindLyrics {
           HStack(spacing: 12) {
-            Text(failure).font(.subheadline).lineLimit(2)
-            if failure != "Instrumental" {
+            Text(failure.rawValue).font(.subheadline).lineLimit(2)
+            if failure != .instrumental {
               Button("Retry") {
                 self.failure = nil
                 attempt += 1
               }.tabStyle().frame(minHeight: 44)
             }
           }.shadow(radius: 4)
-        } else if matched == song && result != nil {
+        } else if !galleryViewer && matched == song && result != nil {
           Button("Read unsynced lyrics") { reading = true }.tabStyle().frame(minHeight: 44)
-        } else if reading {
+        } else if reading && failure == nil {
           Text("Finding lyrics…").font(.subheadline)
         }
       }
@@ -641,6 +795,7 @@ struct NowPlaying: View {
   }
 
   private func send(_ action: PlaybackCommand) {
+    guard !readOnly else { return }
     if changing {
       if action == .previous || action == .next { session.send(action, song: track.song) }
       return
@@ -660,17 +815,38 @@ struct NowPlaying: View {
     Button {
       send(action)
     } label: {
-      Image(systemName: icon).font(.system(size: television ? 34 : 20, weight: .medium))
-        .frame(width: television ? 58 : 44, height: television ? 60 : 44)
-        .opacity(track.allows(action) ? 1 : 0.3)
-        .overlay(alignment: .bottom) { if on { Circle().fill(ink).frame(width: 6, height: 6) } }
+      Image(systemName: icon).font(
+        .system(size: television ? 34 : galleryViewer ? 16 : 20, weight: .medium)
+      )
+      .frame(
+        width: television ? 58 : galleryViewer ? 38 : 44,
+        height: television ? 60 : galleryViewer ? 38 : 44
+      )
+      .overlay(alignment: .bottom) { if on { Circle().fill(ink).frame(width: 6, height: 6) } }
     }.disabled(
       !track.allows(action)
         || (!television && session.sending && action != .previous && action != .next)
     ).accessibilityLabel(label)
   }
 
-  private func utility(_ icon: String, _ name: String, wide: Bool, roomy: Bool) -> some View {
+  @ViewBuilder private func utility(_ icon: String, _ name: String, wide: Bool, roomy: Bool)
+    -> some View
+  {
+    if galleryViewer {
+      HStack(spacing: 7) {
+        Image(systemName: icon).font(.system(size: television ? 30 : 17, weight: .medium)).frame(
+          width: television ? 36 : 20)
+        if roomy { Text(verbatim: name).font(displayFace(television ? 27 : 14, 630)).lineLimit(1) }
+      }
+      .padding(.horizontal, roomy ? (television ? 21 : 10) : 0)
+      .frame(width: roomy ? nil : television ? 76 : 40, height: television ? 76 : 40)
+    } else {
+      standardUtility(icon, name, wide: wide, roomy: roomy)
+    }
+  }
+
+  private func standardUtility(_ icon: String, _ name: String, wide: Bool, roomy: Bool) -> some View
+  {
     let width: CGFloat = television ? 132 : wide ? 68 : roomy ? 50 : 44
     return VStack(spacing: television ? 5 : 3) {
       Image(systemName: icon)
@@ -690,6 +866,7 @@ struct NowPlaying: View {
   private func viewButton(wide: Bool, roomy: Bool) -> some View {
     Button(action: nextMode) {
       utility(mode.icon, mode.rawValue, wide: wide, roomy: roomy)
+        .contentTransition(galleryViewer && motion ? .opacity : .identity)
     }
     #if os(tvOS)
       .focused($focus, equals: .view)
@@ -699,20 +876,32 @@ struct NowPlaying: View {
     .help(reading ? "Return to " + mode.rawValue : "Switch to " + mode.next.rawValue)
   }
   private func lyricsButton(wide: Bool, roomy: Bool) -> some View {
-    Button {
-      if session.lyricsEnabled {
+    let search = canFindLyrics
+    let selected = reading && !search
+    return Button {
+      if search {
+        correcting = true
+      } else if session.lyricsEnabled {
         lyricTools = true
         options = true
       } else {
         settings()
       }
     } label: {
-      utility(reading ? "quote.bubble.fill" : "quote.bubble", "Lyrics", wide: wide, roomy: roomy)
-        .background(
-          reading ? brass.opacity(0.21) : .clear,
-          in: RoundedRectangle(cornerRadius: television ? 38 : 17))
-    }.accessibilityLabel("Lyrics").accessibilityAddTraits(reading ? .isSelected : [])
-      .help("Sing along, adjust timing or find another version")
+      utility(
+        search ? "text.magnifyingglass" : selected ? "quote.bubble.fill" : "quote.bubble",
+        search ? "Find lyrics" : "Lyrics", wide: wide, roomy: roomy
+      )
+      .background(
+        selected ? brass.opacity(0.21) : .clear,
+        in: RoundedRectangle(cornerRadius: television ? 38 : 17))
+    }.accessibilityLabel(search ? "Find synced lyrics" : "Lyrics")
+      .accessibilityAddTraits(selected ? .isSelected : [])
+      .help(
+        search
+          ? "No synced lyrics for this recording. Look for another version."
+          : "Sing along, adjust timing or find another version"
+      )
       #if os(tvOS)
         .focused($focus, equals: .lyrics)
       #endif
@@ -722,7 +911,15 @@ struct NowPlaying: View {
       options = false
       hidden = true
     } label: {
-      utility("arrow.up.left.and.arrow.down.right", "Focus", wide: wide, roomy: roomy)
+      if galleryViewer {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+          .font(.system(size: television ? 29 : 16, weight: .semibold))
+          .frame(width: television ? 76 : 38, height: television ? 76 : 38)
+          .background(.black.opacity(0.2), in: Circle())
+          .overlay(Circle().strokeBorder(ink.opacity(0.24), lineWidth: 1))
+      } else {
+        utility("arrow.up.left.and.arrow.down.right", "Focus", wide: wide, roomy: roomy)
+      }
     }
     #if os(tvOS)
       .focused($focus, equals: .expand)
@@ -730,28 +927,45 @@ struct NowPlaying: View {
     .disabled(!canHide).accessibilityLabel("Hide controls").help(
       "Hide controls · Tap the stage to restore")
   }
-  private func bar(wide: Bool, roomy: Bool) -> some View {
-    let gap: CGFloat = television ? 24 : wide ? 8 : 0
-    return HStack(spacing: gap) {
-      HStack(spacing: gap) {
-        viewButton(wide: wide, roomy: roomy)
-        lyricsButton(wide: wide, roomy: roomy)
-      }.frame(maxWidth: .infinity, alignment: .leading)
+  private func moreButton(wide: Bool, roomy: Bool) -> some View {
+    Button {
+      lyricTools = false
+      options = true
+    } label: {
+      utility("ellipsis", "More", wide: wide, roomy: roomy)
+    }
+    #if os(tvOS)
+      .focused($focus, equals: .more)
+    #endif
+    .accessibilityLabel("Playback options").accessibilityHint("Shuffle, repeat and settings")
+    .help("Playback options")
+  }
+
+  @ViewBuilder private func playbackKeys(wide: Bool) -> some View {
+    if !readOnly {
       key("backward.end.fill", "Previous", .previous)
         #if os(tvOS)
           .focused($focus, equals: .previous)
         #endif
+      #if os(macOS)
+        let side: CGFloat = 36
+      #else
+        let side: CGFloat = television ? 78 : 46
+      #endif
       Button {
         send(playCommand)
       } label: {
-        Image(systemName: track.playing ? "pause.fill" : "play.fill").font(.title2.bold())
-          .frame(width: television ? 78 : wide ? 54 : 46, height: television ? 78 : wide ? 54 : 46)
+        Image(systemName: track.playing ? "pause.fill" : "play.fill")
+          .font(television ? .system(size: 33, weight: .bold) : .system(size: 17, weight: .bold))
+          .frame(width: side, height: side)
           #if !os(tvOS)
-            .foregroundStyle(paper).background(ink, in: Circle())
+            .foregroundStyle(paper)
           #endif
       }
       #if os(tvOS)
         .focused($focus, equals: .play)
+      #else
+        .buttonStyle(GalleryButtonStyle(.play))
       #endif
       .accessibilityLabel(track.playing ? "Pause" : "Play")
       .disabled(!track.allows(playCommand) || (!television && session.sending))
@@ -759,20 +973,309 @@ struct NowPlaying: View {
         #if os(tvOS)
           .focused($focus, equals: .next)
         #endif
-      HStack(spacing: gap) {
-        Button {
-          lyricTools = false
-          options = true
-        } label: {
-          utility("ellipsis", "More", wide: wide, roomy: roomy)
+    }
+  }
+
+  private var galleryMore: some View {
+    GalleryMore(hint: "Mode, lyrics and settings") {
+      page = .main
+      options = true
+    }
+    #if os(macOS)
+      .onHover { overTools = $0 }.onDisappear { overTools = false }
+      .popover(isPresented: $options, arrowEdge: .bottom) {
+        ViewThatFits(in: .vertical) {
+          galleryMenu.fixedSize(horizontal: false, vertical: true)
+          ScrollView { galleryMenu }
+        }.frame(width: 336, alignment: .bottom)
+      }
+    #elseif os(tvOS)
+      .focused($focus, equals: .more)
+    #endif
+  }
+
+  private func playlists(roomy: Bool) -> some View {
+    Button(action: library) {
+      utility("music.note.list", "Playlists", wide: true, roomy: roomy)
+    }
+    .accessibilityLabel("Playlists").accessibilityValue(track.song.title + ", " + track.artists)
+    .help("Browse playlists, albums and songs")
+    #if os(macOS)
+      .onHover { overPlaylists = $0 }.onDisappear { overPlaylists = false }
+    #endif
+  }
+
+  private var artLabel: some View {
+    let pair = performance(at: position ?? 0).pair
+    let caption = mode == .world ? pair.world.name : pair.gallery.plate.name
+    return GalleryCaption(
+      title: caption, number: pair.id + 1, count: ScenePair.all.count
+    )
+    .opacity(changing ? 0 : 1).accessibilityHidden(changing)
+    .contentTransition(motion ? .opacity : .identity)
+    .animation(motion ? .easeInOut(duration: 0.3) : nil, value: caption)
+    .help(caption)
+  }
+
+  private var galleryClock: some View {
+    let seeking: FollowPosition.Seek? =
+      readOnly || !session.canControl || television
+      ? nil
+      : .init(
+        value: $scrub, enabled: track.allows(.seek(0)) && !session.sending && !changing,
+        commit: { send(.seek($0)) })
+    return FollowPosition(
+      track: track, motion: motion, recordVisible: recordVisible && !reading,
+      seeking: seeking
+    ) { position }
+    .opacity(changing ? 0 : 1).accessibilityHidden(changing).allowsHitTesting(!changing)
+    #if os(macOS)
+      .onHover { overTrack = $0 }.onDisappear { overTrack = false }
+    #endif
+  }
+
+  private var galleryTransport: some View {
+    HStack(spacing: television ? 22 : 10) { playbackKeys(wide: true) }
+      .fixedSize().transportStyle()
+      #if os(macOS)
+        .onHover { overTransport = $0 }.onDisappear { overTransport = false }
+      #endif
+  }
+
+  /// Equal wings keep playback on the title axis, including with a long track name.
+  private var galleryBar: some View {
+    VStack(spacing: television ? 12 : 5) {
+      galleryClock
+        .frame(maxWidth: television ? 620 : 390)
+        .padding(.horizontal, readOnly ? 52 : 0)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .trailing) { if readOnly { galleryMore } }
+      if !readOnly {
+        HStack(spacing: 0) {
+          playlists(roomy: false).frame(maxWidth: .infinity, alignment: .leading)
+          galleryTransport
+          galleryMore.frame(maxWidth: .infinity, alignment: .trailing)
+        }
+      }
+    }
+    .transportStyle()
+    .shadow(color: .black.opacity(0.52), radius: 4, y: 1)
+  }
+
+  #if !os(macOS)
+    /// Overlay the art so opening a menu never changes the type or record framing.
+    private var galleryPanel: some View {
+      ZStack(alignment: .bottomTrailing) {
+        Color.black.opacity(0.38).ignoresSafeArea()
+          .onTapGesture { options = false }.accessibilityHidden(true)
+        ViewThatFits(in: .vertical) {
+          galleryMenu.fixedSize(horizontal: false, vertical: true)
+          ScrollView { galleryMenu }
+        }
+        .frame(maxWidth: television ? 590 : 380)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: television ? 34 : 26))
+        .overlay(
+          RoundedRectangle(cornerRadius: television ? 34 : 26)
+            .strokeBorder(ink.opacity(0.19), lineWidth: 1).allowsHitTesting(false)
+        )
+        .padding(television ? 30 : 10)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) {
+          if page != .main { page = .main } else { options = false }
         }
         #if os(tvOS)
-          .focused($focus, equals: .more)
+          .focusSection()
         #endif
-        .accessibilityLabel("Playback options").accessibilityHint(
-          "Shuffle, repeat and settings"
+      }
+      .transition(.opacity)
+    }
+  #endif
+
+  private func shortcut(_ text: String) -> String? {
+    #if os(macOS)
+      text
+    #else
+      nil
+    #endif
+  }
+
+  private var galleryMenu: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      switch page {
+      case .main: menuHome
+      case .modes: galleryModes
+      case .lyrics: galleryLyrics
+      }
+      #if !os(macOS)
+        Divider().padding(.vertical, 4)
+        GalleryMenuItem(label: "Done", icon: "checkmark") { options = false }
+      #endif
+    }
+    .padding(television ? 20 : 12)
+    .foregroundStyle(ink).tint(ink).preferredColorScheme(.dark)
+  }
+
+  @ViewBuilder private var menuHome: some View {
+    artLabel
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, television ? 20 : 10)
+      .padding(.vertical, television ? 14 : 9)
+    Divider().padding(.vertical, 4)
+    GalleryMenuItem(label: "Mode", icon: mode.icon, detail: mode.rawValue, submenu: true) {
+      page = .modes
+    }
+    #if os(tvOS)
+      .focused($focus, equals: .mode)
+    #endif
+    GalleryMenuItem(
+      label: "Lyrics", icon: "quote.bubble",
+      detail: canFindLyrics ? "Find lyrics" : reading ? "Reading" : nil, submenu: true
+    ) { page = .lyrics }
+    #if os(tvOS)
+      .focused($focus, equals: .lyrics)
+    #endif
+    if !readOnly {
+      Divider().padding(.vertical, 4)
+      GalleryMenuItem(
+        label: "Shuffle", icon: "shuffle", detail: track.shuffle ? "On" : "Off"
+      ) { send(.shuffle(!track.shuffle)) }
+      .disabled(!track.allows(.shuffle(!track.shuffle)) || session.sending || changing)
+      GalleryMenuItem(
+        label: "Repeat", icon: track.repeatMode == .track ? "repeat.1" : "repeat",
+        detail: track.repeatMode == .off ? "Off" : track.repeatMode == .track ? "One" : "All"
+      ) { send(.repeatMode(track.repeatMode.next)) }
+      .disabled(!track.allows(.repeatMode(track.repeatMode.next)) || session.sending || changing)
+    }
+    #if !os(tvOS)
+      if session.lyricsEnabled {
+        Divider().padding(.vertical, 4)
+        DisplayControls(playback: session, options: $options, hidden: $hidden)
+      }
+    #endif
+    #if os(macOS)
+      if canHide {
+        GalleryMenuItem(label: "Hide controls", icon: "eye.slash") {
+          options = false
+          hidden = true
+        }
+      }
+    #endif
+    Divider().padding(.vertical, 4)
+    GalleryMenuItem(label: "Settings", icon: "gearshape", detail: shortcut("⌘,")) {
+      options = false
+      settings()
+    }
+    GalleryMenuItem(
+      label: readOnly ? "Back to welcome" : "Back to library",
+      icon: "arrow.uturn.backward", detail: shortcut(readOnly ? "Esc" : "⌘2")
+    ) {
+      options = false
+      library()
+    }
+    #if os(macOS)
+      if readOnly {
+        Divider().padding(.vertical, 4)
+        GallerySignIn(spotify: session.spotify, inMenu: true) {
+          options = false
+          library()
+        }
+      }
+    #endif
+  }
+
+  private func returnToMenu(_ title: String) -> some View {
+    GalleryMenuItem(label: title, icon: "chevron.left") { page = .main }
+      .accessibilityLabel("Back to More")
+      #if os(tvOS)
+        .focused($focus, equals: .close)
+      #endif
+  }
+
+  @ViewBuilder private var galleryModes: some View {
+    returnToMenu("Mode")
+    Divider().padding(.vertical, 4)
+    ForEach([RoomMode.world, .midnight, .gallery], id: \.self) { choice in
+      GalleryMenuItem(label: choice.rawValue, icon: choice.icon, selected: choice == mode) {
+        choose(choice)
+      }
+      #if os(tvOS)
+        .focused($focus, equals: .choice(choice))
+      #endif
+    }
+  }
+
+  @ViewBuilder private var galleryLyrics: some View {
+    returnToMenu("Lyrics")
+    Divider().padding(.vertical, 4)
+    if !session.lyricsEnabled {
+      GalleryMenuItem(label: "Show lyrics", icon: "quote.bubble") {
+        session.enableLyrics(true)
+      }
+    } else {
+      if reading || score != nil || (matched == song && result != nil) {
+        GalleryMenuItem(
+          label: reading ? "Show artwork" : score == nil ? "Read lyrics" : "Sing along",
+          icon: reading ? "photo.artframe" : "text.alignleft"
+        ) {
+          reading.toggle()
+          options = false
+        }
+        #if os(tvOS)
+          .focused($focus, equals: .sing)
+        #endif
+      }
+      if score != nil {
+        HStack {
+          Text("Lyrics timing")
+          Spacer()
+          Text(offsetText).monospacedDigit().foregroundStyle(brass)
+        }.font(.system(size: television ? 25 : 14, weight: .medium))
+          .padding(.horizontal, 10).padding(.top, 9)
+        HStack(spacing: 4) {
+          Button {
+            adjust(delay - 100)
+          } label: {
+            Text("Earlier").frame(maxWidth: .infinity, minHeight: 38)
+          }
+          Button {
+            adjust(nil)
+          } label: {
+            Text("Reset").frame(maxWidth: .infinity, minHeight: 38)
+          }.disabled(delay == 0)
+          Button {
+            adjust(delay + 100)
+          } label: {
+            Text("Later").frame(maxWidth: .infinity, minHeight: 38)
+          }
+        }
+        .galleryRowStyle().font(.system(size: television ? 26 : 15, weight: .medium))
+        Divider().padding(.vertical, 4)
+      } else if let failure {
+        Text(failure.rawValue).font(.system(size: television ? 25 : 14)).foregroundStyle(
+          ink.opacity(0.74)
         )
-        .help("Playback options")
+        .padding(.horizontal, 10).padding(.vertical, 5)
+      }
+      GalleryMenuItem(
+        label: score == nil ? "Find lyrics" : "Choose another recording…",
+        icon: "text.magnifyingglass"
+      ) {
+        options = false
+        correcting = true
+      }
+    }
+  }
+
+  private func bar(wide: Bool, roomy: Bool) -> some View {
+    let gap: CGFloat = television ? 24 : wide ? 8 : 0
+    return HStack(spacing: gap) {
+      HStack(spacing: gap) {
+        viewButton(wide: wide, roomy: roomy)
+        lyricsButton(wide: wide, roomy: roomy)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      playbackKeys(wide: wide)
+      HStack(spacing: gap) {
+        moreButton(wide: wide, roomy: roomy)
         expand(wide: wide, roomy: roomy)
       }.frame(maxWidth: .infinity, alignment: .trailing)
     }.font(.system(size: television ? 32 : 18, weight: .medium))
@@ -845,21 +1348,22 @@ struct NowPlaying: View {
           }.tabStyle().accessibilityLabel("Wrong lyrics?").help("Choose another recording")
           if !wide { Spacer(minLength: 3) }
         } else {
-          key("shuffle", "Shuffle", .shuffle(!track.shuffle), on: track.shuffle)
-            .accessibilityValue(track.shuffle ? "On" : "Off")
-          key(
-            track.repeatMode == .track ? "repeat.1" : "repeat", "Repeat",
-            .repeatMode(track.repeatMode.next), on: track.repeatMode != .off
-          )
-          .accessibilityValue(
-            track.repeatMode == .off ? "Off" : track.repeatMode == .track ? "One" : "All")
-          if television || (session.isApple && (wide || roomy)) {
-            key("gobackward.10", "Back ten seconds", .seek(max(0, (position ?? 0) - 10_000_000)))
+          if !readOnly {
+            key("shuffle", "Shuffle", .shuffle(!track.shuffle), on: track.shuffle)
+              .accessibilityValue(track.shuffle ? "On" : "Off")
             key(
-              "goforward.10", "Forward ten seconds",
-              .seek(min(track.song.duration, (position ?? 0) + 10_000_000)))
+              track.repeatMode == .track ? "repeat.1" : "repeat", "Repeat",
+              .repeatMode(track.repeatMode.next), on: track.repeatMode != .off
+            )
+            .accessibilityValue(
+              track.repeatMode == .off ? "Off" : track.repeatMode == .track ? "One" : "All")
+            if television || (session.isApple && (wide || roomy)) {
+              key("gobackward.10", "Back ten seconds", .seek(max(0, (position ?? 0) - 10_000_000)))
+              key(
+                "goforward.10", "Forward ten seconds",
+                .seek(min(track.song.duration, (position ?? 0) + 10_000_000)))
+            }
           }
-
           Spacer(minLength: 0)
           Button {
             options = false
@@ -893,7 +1397,7 @@ struct NowPlaying: View {
       if options {
         controls(wide: wide, roomy: roomy)
       } else {
-        if !compact {
+        if !compact && !readOnly {
           TimelineView(.animation(minimumInterval: 0.15)) { _ in
             let value = min(track.song.duration, max(0, position ?? 0))
             HStack(spacing: 12) {
@@ -915,11 +1419,10 @@ struct NowPlaying: View {
               Text(clock(track.song.duration))
             }.font(.caption.monospacedDigit()).opacity(0.8)
           }.opacity(changing ? 0 : 1).allowsHitTesting(!changing).accessibilityHidden(changing)
-
         }
         bar(wide: wide, roomy: roomy)
       }
-    }.frame(maxWidth: television ? 1220 : 660)
+    }.frame(maxWidth: television ? 1220 : readOnly ? 540 : 660)
       .animation(motion ? .smooth(duration: 0.27) : nil, value: options)
   }
   #if os(tvOS)
@@ -945,6 +1448,7 @@ struct NowPlaying: View {
 
 struct OutputLabel: View {
   let track: PlayingTrack
+  var concise = false
   private var icon: String {
     switch track.deviceType.lowercased() {
     case "music": "music.note"
@@ -958,10 +1462,16 @@ struct OutputLabel: View {
   var body: some View {
     HStack(spacing: television ? 12 : 6) {
       Image(systemName: icon).accessibilityHidden(true)
-      Text(verbatim: track.compactOutput).lineLimit(1).minimumScaleFactor(0.77)
+      Text(
+        verbatim: concise
+          ? SpeakerName.display(track.device, type: track.deviceType) : track.compactOutput
+      )
+      .lineLimit(1).minimumScaleFactor(0.77)
     }
     .font(television ? .system(size: 27, weight: .medium) : .subheadline.weight(.medium))
-    .foregroundStyle(seaGlass)
+    .foregroundStyle(concise ? ink.opacity(0.86) : seaGlass)
     .shadow(color: .black.opacity(0.48), radius: 4)
+    .accessibilityElement(children: .ignore).accessibilityLabel(track.compactOutput)
+    .help(track.compactOutput)
   }
 }

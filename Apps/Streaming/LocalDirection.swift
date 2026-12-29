@@ -142,12 +142,18 @@ actor LocalDirection {
     let x = encoder.encode(text)
     // Reuse the passage embedding. Cosine scores are normalized per passage
     // so generic words shared by most descriptions contribute very little.
-    let scores = captions.map { y in Double(zip(x, y).reduce(Float(0)) { $0 + $1.0 * $1.1 }) }
+    // Accelerate can differ in the low bits across Apple silicon generations.
+    // Compare scene and mood similarities at the same precision on each device.
+    func similarity(_ y: [Float]) -> Double {
+      let dot = zip(x, y).reduce(Float(0)) { $0 + $1.0 * $1.1 }
+      return (Double(dot) * 1_000).rounded() / 1_000
+    }
+    let scores = captions.map(similarity)
     let mean = scores.reduce(0, +) / Double(scores.count)
     for i in matches.indices {
       matches[i] += weight * min(1.65, max(-0.7, (scores[i] - mean) * 5.4))
     }
-    let values = anchors.map { y in Double(zip(x, y).reduce(Float(0)) { $0 + $1.0 * $1.1 }) }
+    let values = anchors.map(similarity)
     let order = values.indices.sorted { values[$0] > values[$1] }
     let top = order[0]
     guard values[top] > 0.105 else { return nil }
@@ -176,6 +182,24 @@ actor LocalDirection {
     default: 0
     }
   }
+  // The English encoder can read Latin text directly. Prefer the bundled
+  // concept bridge for other scripts and familiar non-English phrasing.
+  // System language detection varies between OS versions, so use it only
+  // for the optional per-line performance pass.
+  private static func useOriginalText(_ example: String) -> Bool {
+    let letters = example.unicodeScalars.filter { $0.properties.isAlphabetic }
+    if letters.filter({ $0.value > 0x024F }).count * 4 > letters.count { return false }
+    let words = Set(example.lowercased().split(whereSeparator: { !$0.isLetter }))
+    let local: Set<Substring> = [
+      "aku", "kamu", "masih", "bersama", "kita", "yang", "tidak", "dan", "rindu",
+      "tanpamu", "bersamamu", "bahagia", "dengan", "cinta", "dalam", "hati", "sepi",
+      "que", "una", "para", "con", "pero", "amor", "cuando", "los", "por",
+      "je", "nous", "vous", "est", "pas", "dans", "avec", "pour", "les",
+    ]
+    let direct: Set<Substring> = ["the", "you", "our", "your", "my", "to", "i", "we", "and"]
+    return words.intersection(direct).count >= words.intersection(local).count
+  }
+
   // Each pass is bounded even for very long or malformed imports. The transformer
   // reads short contiguous passages. The sentiment tagger reads complete lines.
   func read(_ score: Score) throws -> ArtReading? {
@@ -185,10 +209,13 @@ actor LocalDirection {
     try Task.checkCancellation()
     let example = Self.sample(score, count: 16).map { score.cues[$0].text }.joined(separator: "\n")
     let language = NLLanguageRecognizer.dominantLanguage(for: example)
-    let english = language == .english || language == nil
+    let english = Self.useOriginalText(example)
     let tagger = NLTagger(tagSchemes: [.sentimentScore])
     let n = score.cues.count
     var values = score.reading.lines.map { Self.prior($0.mood) }
+    // OS sentiment tags add expression to individual lines. The album's
+    // scene ranking uses the shared local model and phrase evidence below.
+    var feelings = values
     var moods = score.reading.lines.map(\.mood)
     var tags = [String: Double]()
     var neural = false
@@ -197,7 +224,7 @@ actor LocalDirection {
       try Task.checkCancellation()
       let cue = score.cues[i]
       if let previous = tags[cue.text] {
-        values[i] = previous
+        feelings[i] = previous
         continue
       }
       tagger.string = cue.text
@@ -207,10 +234,10 @@ actor LocalDirection {
       if let tag = tagger.tag(at: cue.text.startIndex, unit: .paragraph, scheme: .sentimentScore).0,
         let polarity = Double(tag.rawValue), polarity.isFinite
       {
-        values[i] = max(-1, min(1, 0.8 * polarity + 0.20 * values[i]))
+        feelings[i] = max(-1, min(1, 0.8 * polarity + 0.20 * values[i]))
         labelled = true
       }
-      tags[cue.text] = values[i]
+      tags[cue.text] = feelings[i]
     }
     // Keep the compact multilingual pass local. Where the encoder has no
     // vocabulary, compare inferred images with the same 65 scene captions.
@@ -236,6 +263,7 @@ actor LocalDirection {
       evidence += strength
       if dramatic || moods[i] == nil { moods[i] = context.mood }
       values[i] += (context.valence - values[i]) * confidence
+      feelings[i] += (context.valence - feelings[i]) * confidence
     }
     var sum = 0.0
     var importance = 0.0
@@ -250,7 +278,7 @@ actor LocalDirection {
         let cue = score.cues[index]
         if english { return cue.text }
         if let concept = concepts[cue.text] { return concept.image }
-        if let mood = score.reading.lines[index].mood, !english && language != nil {
+        if let mood = score.reading.lines[index].mood {
           return Self.images[mood.rawValue]
         }
         return nil
@@ -318,7 +346,7 @@ actor LocalDirection {
       theme: mood, group: group, hues: palette,
       energy: min(
         1, score.reading.pace * 0.79 + score.reading.repetition * 0.14 + abs(sentiment) * 0.07),
-      sentiment: sentiment, lines: moods, feeling: values,
+      sentiment: sentiment, lines: moods, feeling: feelings,
       similarity: matches.map { $0 / max(1, totalWeight) * (english ? 1 : 0.60) }, source: source,
       identity: id, setting: setting)
     if cache.count >= 6 { cache.removeAll() }

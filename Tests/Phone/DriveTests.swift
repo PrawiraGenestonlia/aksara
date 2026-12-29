@@ -121,7 +121,7 @@ import XCTest
         XCTAssertTrue(
           app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Allow access'")).firstMatch
             .waitForExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["Connect Spotify"].exists)
+        XCTAssertTrue(app.buttons["Open Live Gallery"].exists)
       }
 
       func testAppleMusicPlaybackUnavailable() {
@@ -198,7 +198,7 @@ import XCTest
       XCTAssertTrue(done.waitForExistence(timeout: 4))
       capture("PreviewWide")
       done.tap()
-      XCTAssertTrue(app.buttons["Connect Spotify"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Open Live Gallery"].waitForExistence(timeout: 5))
       XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 5))
       XCTAssertTrue(
         app.windows.firstMatch.frame.contains(preview.frame), "Preview must fit in landscape")
@@ -291,7 +291,7 @@ import XCTest
       let app = XCUIApplication()
       app.launchArguments = ["--proof", "--controls", "--initial-gallery"]
       app.launch()
-      let menu = app.buttons["Playback options"]
+      let menu = app.buttons["More"]
       XCTAssertTrue(menu.waitForExistence(timeout: 12), app.debugDescription)
       menu.tap()
       XCTAssertTrue(app.buttons["AirPlay"].waitForExistence(timeout: 4), app.debugDescription)
@@ -308,12 +308,36 @@ import XCTest
       capture("CleanStage")
     }
 
+    func testWorldMovie() async throws {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      for background in [false, true] {
+        app.launchArguments = [
+          "--proof", "--controls", "--study-pair", "-studyPair", "54",
+          "-roomMode", "World", "-readAlong", "NO", "--video-print"
+        ] + (background ? ["--background-print"] : [])
+        app.launch()
+        let film = app.descendants(matching: .any)["picture-proof"].firstMatch
+        XCTAssertTrue(film.waitForExistence(timeout: 10), app.debugDescription)
+        let title = background ? "WorldBackground" : "WorldMetal"
+        try await Task.sleep(for: .seconds(2))
+        let first = film.screenshot()
+        capture(title)
+        try await Task.sleep(for: .seconds(4))
+        let second = film.screenshot()
+        XCTAssertNotEqual(first.pngRepresentation, second.pngRepresentation,
+          "The Picture in Picture video should advance")
+        capture(title + "Later")
+        app.terminate()
+      }
+    }
+
     func testPictureInPicture() async throws {
       continueAfterFailure = false
       let app = XCUIApplication()
       app.launchArguments = ["--proof", "--controls", "--initial-gallery"]
       app.launch()
-      let menu = app.buttons["Playback options"]
+      let menu = app.buttons["More"]
       XCTAssertTrue(menu.waitForExistence(timeout: 12))
       menu.tap()
       let launch = app.buttons["Picture in Picture"]
@@ -339,20 +363,54 @@ import XCTest
       let app = XCUIApplication()
       app.launchArguments = ["--proof", "--tour", "--initial-gallery", "--controls"]
       app.launch()
-      let tools = app.buttons["Lyrics"]
-      XCTAssertTrue(tools.waitForExistence(timeout: 8), app.debugDescription)
+      let more = app.buttons["More"]
+      XCTAssertTrue(more.waitForExistence(timeout: 8), app.debugDescription)
+      XCTAssertFalse(app.buttons["Lyrics"].exists)
+      let screen = app.windows.firstMatch.frame
+      let expand = app.buttons["Hide controls"]
+      XCTAssertGreaterThan(expand.frame.midX, screen.midX)
+      XCTAssertLessThan(expand.frame.midY, screen.midY)
+      let origin = more.frame
+      XCTAssertFalse(app.buttons["Mode"].exists)
+      XCTAssertFalse(app.buttons["View · Gallery"].exists)
+      XCTAssertEqual(app.buttons["Pause"].frame.midX, screen.midX, accuracy: 2)
+      XCTAssertEqual(app.buttons["Playlists"].frame.midY, origin.midY, accuracy: 2)
       capture("Portrait")
+      more.tap()
+      let tools = app.buttons["Lyrics"]
+      XCTAssertTrue(tools.waitForExistence(timeout: 4))
       tools.tap()
       XCTAssertTrue(app.buttons["Earlier"].waitForExistence(timeout: 3))
-      XCTAssertTrue(app.buttons["Wrong lyrics?"].exists)
+      XCTAssertTrue(app.buttons["Choose another recording…"].exists)
       XCTAssertFalse(app.buttons["Shuffle"].exists)
       capture("PortraitTools")
       app.buttons["Sing along"].tap()
-      XCTAssertTrue(app.buttons["Lyrics"].wait(for: \.isSelected, toEqual: true, timeout: 3))
-      app.buttons["View · Gallery"].tap()
-      XCTAssertFalse(app.buttons["Lyrics"].isSelected)
-      app.buttons["View · Gallery"].tap()
-      XCTAssertTrue(app.buttons["View · World"].waitForExistence(timeout: 4))
+      XCTAssertTrue(more.waitForExistence(timeout: 3))
+      more.tap()
+      XCTAssertTrue(tools.waitForExistence(timeout: 4))
+      XCTAssertEqual(tools.value as? String, "Reading")
+      var current = "Gallery"
+      for mode in ["Gallery", "World", "Midnight", "Gallery", "World"] {
+        let picker = app.buttons["Mode"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 4))
+        XCTAssertEqual(picker.value as? String, current)
+        picker.tap()
+        let choice = app.buttons[mode]
+        XCTAssertTrue(choice.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons[current].isSelected)
+        if mode == "Midnight" { capture("ModesPhone") }
+        choice.tap()
+        XCTAssertTrue(more.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Mode"].exists)
+        XCTAssertEqual(more.frame.midX, origin.midX, accuracy: 1)
+        XCTAssertEqual(more.frame.midY, origin.midY, accuracy: 1)
+        current = mode
+        more.tap()
+      }
+      XCTAssertTrue(app.buttons["Mode"].waitForExistence(timeout: 4))
+      XCTAssertEqual(app.buttons["Mode"].value as? String, "World")
+      XCTAssertNotEqual(app.buttons["Lyrics"].value as? String, "Reading")
+      app.buttons["Done"].tap()
       capture("WorldPhone")
     }
   #endif

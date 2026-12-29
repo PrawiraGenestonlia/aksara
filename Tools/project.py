@@ -17,6 +17,10 @@ def configs(key,settings):
         if key not in ('base', 'AksaraDrive'):
             flags.append('$(AKSARA_MUSIC_FLAG)')
         cfg=dict(settings,SWIFT_OPTIMIZATION_LEVEL='-Onone' if mode=='Debug' else '-O',SWIFT_ACTIVE_COMPILATION_CONDITIONS=' '.join(flags))
+        if key == 'AksaraMac':
+            # A rehearsal must never become the handler for the installed app.
+            cfg['AKSARA_MAC_REDIRECT_SCHEME'] = ('local-aksara-phone-spotify' if mode == 'Release'
+                                                  else 'local-aksara-debug-spotify')
         details = dict(name=mode,buildSettings=cfg)
         if key == 'base':
             details['baseConfigurationReference'] = reference('Config/Shared.xcconfig', 'text.xcconfig')
@@ -30,7 +34,7 @@ def reference(path,kind):
     if uid(path) not in objects:
         children.append(add(path,'PBXFileReference',path=path,lastKnownFileType=kind,sourceTree='<group>'))
     return uid(path)
-build_number="32"
+build_numbers={"Mac":"44","Phone":"44","TV":"44"}
 prefix="$(AKSARA_BUNDLE_PREFIX)"
 app_id="$(AKSARA_APP_ID)"
 drive_group="$(AppIdentifierPrefix)"+app_id+".drive-display"
@@ -40,6 +44,7 @@ def drive_signing(folder,name):
     return path
 
 def drive_widget():
+    build_number=build_numbers["Phone"]
     name='AksaraDrive'
     files=['Apps/Drive/DriveWidget.swift','Apps/Drive/DriveControls.swift','Apps/Shared/Brand.swift']
     src=[add(name+f,'PBXBuildFile',fileRef=reference(f,'sourcecode.swift')) for f in files]
@@ -58,6 +63,7 @@ def drive_widget():
             add(name+'copy','PBXCopyFilesBuildPhase',name='Embed App Extensions',dstPath='',dstSubfolderSpec=13,files=[embed],buildActionMask=2147483647,runOnlyForDeploymentPostprocessing=0))
 
 for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone','iphoneos','1')]:
+    build_number=build_numbers[platform]
     name='Aksara'+platform
     files=['Apps/Shared/Brand.swift','Apps/Shared/Stage.swift','Apps/Shared/Direction.swift'] + sorted(str(f.relative_to(root)) for f in (root/'Apps/Shared/Art').glob('*.swift')) + sorted(str(f.relative_to(root)) for f in (root/'Apps/Streaming').glob('*.swift'))
     if platform=='Phone':files+=['Apps/Drive/DriveControls.swift','Apps/Drive/CarPreferences.swift','Apps/Drive/DriveShortcut.swift']
@@ -68,8 +74,10 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
     resources=[add(name+f,'PBXBuildFile',fileRef=reference(f,'folder')) for f in ['Apps/Type','Apps/Language']]
     resources.append(add(name+'Privacy','PBXBuildFile',fileRef=reference('Apps/Shared/PrivacyInfo.xcprivacy','text.xml')))
     resources.append(add(name+'Veil','PBXBuildFile',fileRef=reference('Apps/Art.xcassets','folder.assetcatalog')))
+    if platform=='Mac':resources.append(add('pipclock','PBXBuildFile',fileRef=reference('Apps/Mac/PictureClock.m4v','file')))
     if platform=='Mac':resources.append(add('macicon','PBXBuildFile',fileRef=reference('Apps/Mac/Resonance.icns','image.icns')))
     if platform=='TV':resources.append(add('tvicon','PBXBuildFile',fileRef=reference('Apps/TV/Assets.xcassets','folder.assetcatalog')))
+    if platform=='Phone':resources.append(add('phoneworlds','PBXBuildFile',fileRef=reference('Apps/Phone/Worlds','folder')))
     if platform=='Phone':resources.append(add('phoneicon','PBXBuildFile',fileRef=reference('Apps/Phone/Assets.xcassets','folder.assetcatalog')))
     dep=add(name+'dep','XCSwiftPackageProductDependency',productName='AksaraServices',package=pkg)
     link=add(name+'link','PBXBuildFile',productRef=dep)
@@ -92,7 +100,9 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
             info.update(CFBundleVersion=build_number,AksaraDriveGroup=drive_group,UIBackgroundModes=["audio"])
         if platform=='Phone':info.update(UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'])
     else:
+        info['CFBundleURLTypes'][0]['CFBundleURLSchemes']=['$(AKSARA_MAC_REDIRECT_SCHEME)']
         info.update(CFBundleIconFile='Resonance.icns',NSPrincipalClass='NSApplication',NSHighResolutionCapable=True,
+                    NSAppleEventsUsageDescription='Read the current song and playback time from Spotify on this Mac to show synced lyrics. Aksara sends no playback commands through Automation.',
                     LSApplicationCategoryType='public.app-category.entertainment')
         cfg.update(CODE_SIGN_ENTITLEMENTS='Apps/Mac/Aksara.entitlements')
     (root/cfg['INFOPLIST_FILE']).write_bytes(plistlib.dumps(info))
@@ -126,7 +136,14 @@ for platform,sdk,family in [('Mac','macosx',''),('TV','appletvos','3'),('Phone',
 <ProfileAction buildConfiguration="Release"><BuildableProductRunnable runnableDebuggingMode="0">{ref}</BuildableProductRunnable></ProfileAction>
 <AnalyzeAction buildConfiguration="Debug"/><ArchiveAction buildConfiguration="Release"/>
 </Scheme>''')
-(root/'Apps/Mac/Aksara.entitlements').write_bytes(plistlib.dumps({'com.apple.security.'+k:True for k in ['app-sandbox','network.client']}))
+(root/'Apps/Mac/Aksara.entitlements').write_bytes(plistlib.dumps({
+    'com.apple.security.app-sandbox':True,
+    'com.apple.security.network.client':True,
+    'com.apple.security.automation.apple-events':True,
+    # Spotify.sdef puts player position and current track in playback, and the
+    # track's title, artist, album and duration in its read-only library group.
+    'com.apple.security.scripting-targets':{'com.spotify.client':['com.spotify.playback','com.spotify.library']},
+}))
 base=configs('base',dict(ONLY_ACTIVE_ARCH='YES',CLANG_ENABLE_MODULES='YES',ENABLE_USER_SCRIPT_SANDBOXING='YES'))
 prod=add('Products','PBXGroup',name='Products',children=products,sourceTree='<group>')
 main=add('group','PBXGroup',children=children+[prod],sourceTree='<group>')

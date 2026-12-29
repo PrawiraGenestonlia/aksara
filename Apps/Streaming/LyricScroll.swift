@@ -7,6 +7,7 @@
     let time: Micros
     let large, motion: Bool
     let accent: Color
+    var canSeek = true
     let seek: (Micros) -> Void
     @State private var browsing = false
 
@@ -40,7 +41,9 @@
                     .opacity(live ? 1 : (browsing ? 0.72 : (i < focus ? 0.39 : 0.53)))
                     .scaleEffect(live || !motion ? 1 : 0.955, anchor: .leading)
                     .animation(motion ? .easeOut(duration: 0.22) : nil, value: live)
-                }.accessibilityHint("Jump to this line").id(i)
+                }.buttonStyle(GalleryButtonStyle(.lyric)).disabled(!canSeek)
+                  .accessibilityHint(canSeek ? "Jump to this line" : "")
+                  .id(i)
               }
             }.padding(.horizontal, 27).padding(.vertical, box.size.height * 0.42)
           }

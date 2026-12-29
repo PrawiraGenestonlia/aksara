@@ -1,77 +1,7 @@
 #if os(macOS)
   import AksaraKit
   import AVKit
-  import Metal
   import SwiftUI
-
-  /// Renders only Aksara's own visuals. No audio capture, window readback,
-  /// or access to whatever else is being shown on the Mac.
-  @MainActor final class MacFilm {
-    private var view: LetterView?
-    private var cache: CVMetalTextureCache?
-
-    private func draw<V: View>(_ content: V, into pixel: CVPixelBuffer) -> Bool {
-      guard CVPixelBufferLockBaseAddress(pixel, []) == kCVReturnSuccess else { return false }
-      defer { CVPixelBufferUnlockBaseAddress(pixel, []) }
-      let width = CVPixelBufferGetWidth(pixel)
-      let height = CVPixelBufferGetHeight(pixel)
-      guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-        let context = CGContext(
-          data: CVPixelBufferGetBaseAddress(pixel), width: width, height: height,
-          bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel), space: space,
-          bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue
-            | CGImageAlphaInfo.premultipliedFirst.rawValue)
-      else { return false }
-      context.scaleBy(x: Double(width) / 640, y: Double(height) / 360)
-      let renderer = ImageRenderer(content: content.frame(width: 640, height: 360))
-      renderer.render { _, draw in draw(context) }
-      return true
-    }
-
-    func paint(_ playback: ListeningSession, _ buffer: CVPixelBuffer, at time: Micros?) -> Bool {
-      let feed = StageOutput.shared.feed
-      func fallback() -> Bool {
-        draw(PocketPrint(playback: playback, feed: feed, presentationTime: time), into: buffer)
-      }
-      guard let feed, let now = time ?? feed.time(playback), let score = feed.score,
-        !feed.reading, !feed.still, LetterView.available
-      else { return fallback() }
-      let active = score.indices(at: now)
-      guard active.count <= 1, active.first.map({ Choreography.eligible(score.cues[$0]) }) ?? true
-      else { return fallback() }
-      if view == nil { view = LetterView() }
-      guard let view, let gpu = view.device else { return fallback() }
-      if cache == nil { CVMetalTextureCacheCreate(nil, nil, gpu, nil, &cache) }
-      let design = feed.mode == .world ? feed.style.forWorld() : feed.style
-      let inks = StageColors(style: design)
-      let colors = feed.mode == .midnight ? inks.warmed() : inks
-      if feed.mode != .world {
-        let arc = score.journey.frame(at: now)
-        let backdrop = ZStack {
-          ChromaticField(
-            design: design, time: Double(now) / 1e6, inks: colors,
-            breath: 0, opening: arc.light)
-          (colors.daylight ? inks.ground : paper).opacity(feed.mode == .midnight ? 0.72 : 0.34)
-        }
-        guard draw(backdrop, into: buffer) else { return fallback() }
-      }
-      var surface: CVMetalTexture?
-      let flags = [kCVMetalTextureUsage: MTLTextureUsage.renderTarget.rawValue] as CFDictionary
-      guard let cache,
-        CVMetalTextureCacheCreateTextureFromImage(
-          nil, cache, buffer, flags, .bgra8Unorm,
-          CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer), 0, &surface)
-          == kCVReturnSuccess,
-        let surface, let texture = CVMetalTextureGetTexture(surface)
-      else { return fallback() }
-      let stage = KineticType(
-        score: score, active: active.first, time: now, style: design,
-        colors: colors, mode: feed.mode, controls: false, large: true, settled: false,
-        still: false, world: design.pair.world, failedCue: .constant(nil))
-      let rendered = withExtendedLifetime(surface) { view.render(stage, into: texture) }
-      return rendered || fallback()
-    }
-  }
 
   /// Keep AVKit attached to a real video layer for the lifetime of a route.
   struct CastSurface: NSViewRepresentable {
@@ -103,8 +33,8 @@
     let playback: ListeningSession
     let cast: MacAirPlay
     var body: some View {
-      HStack(spacing: 6) {
-        if cast.running {
+      if cast.running {
+        HStack(spacing: 6) {
           if cast.ready {
             Text(StageOutput.shared.external ? "On AirPlay" : "AirPlay")
             ScreenPicker(cast: cast).frame(width: 44, height: 44)
@@ -112,18 +42,17 @@
             ProgressView().controlSize(.small)
             Text("Preparing video…")
           }
+          Spacer(minLength: 4)
           Button {
             cast.stop()
           } label: {
-            Image(systemName: "stop.circle").frame(width: 36, height: 44)
-          }.tabStyle().accessibilityLabel("Stop AirPlay").help("Stop sending lyrics")
-        } else {
-          Button {
-            cast.start(playback)
-          } label: {
-            Label("AirPlay", systemImage: "airplayvideo").frame(minHeight: 44)
-          }.tabStyle().help("Prepare the lyrics video for AirPlay")
-        }
+            Image(systemName: "stop.circle").frame(width: 38, height: 38)
+          }.transportStyle().accessibilityLabel("Stop AirPlay").help("Stop sending lyrics")
+        }.padding(.leading, 10)
+      } else {
+        GalleryMenuItem(label: "AirPlay", icon: "airplayvideo") {
+          cast.start(playback)
+        }.help("Prepare the lyrics video for AirPlay")
       }
     }
   }
@@ -136,7 +65,7 @@
     private(set) var ready = false
     private var task: Task<Void, Never>?
     private weak var session: ListeningSession?
-    private var film = MacFilm()
+    private var film = StageFilm()
     private var clips = [Clip]()
     private struct Clip {
       let item: AVPlayerItem
@@ -190,7 +119,7 @@
       task?.cancel()
       task = nil
       clear()
-      film = MacFilm()
+      film = StageFilm()
       StageOutput.shared.external = false
       running = false
       session?.visible("lyrics-screen", false)

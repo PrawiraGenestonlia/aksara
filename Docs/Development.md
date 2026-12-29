@@ -39,7 +39,7 @@ To keep changes made in that worktree, use `git switch -c experiment/theatre-lig
 | Which words are current? | [NowPlaying.swift](../Apps/Streaming/NowPlaying.swift) joins the track, clock, selected recording and view. [LyricsLibrary.swift](../Packages/AksaraKit/Sources/AksaraServices/LyricsLibrary.swift) resolves lyrics. [Import.swift](../Packages/AksaraKit/Sources/AksaraKit/Import.swift), [Phrasing.swift](../Packages/AksaraKit/Sources/AksaraKit/Phrasing.swift) and [Choreography.swift](../Packages/AksaraKit/Sources/AksaraKit/Choreography.swift) prepare timed text. |
 | Who picks the art? | [LocalDirection.swift](../Apps/Streaming/LocalDirection.swift), [MiniLM.swift](../Apps/Streaming/MiniLM.swift), [Direction.swift](../Apps/Shared/Direction.swift) and [ScenePair.swift](../Apps/Shared/Art/ScenePair.swift) rank paired designs. The on-device Foundation Models path is optional on Mac and iOS. |
 | Where does type become a picture? | [Typesetter.swift](../Apps/Shared/Art/Typesetter.swift) lays out runs. [KineticType.swift](../Apps/Shared/Art/KineticType.swift) drives the Metal view. [Letterpress.metal](../Apps/Shared/Art/Letterpress.metal) controls the moving type, [Light.metal](../Apps/Shared/Art/Light.metal) the Gallery effects and [Worlds.metal](../Apps/Shared/Art/Worlds.metal) the scenes. |
-| How do lyrics reach another display? | [StageOutput.swift](../Apps/Streaming/StageOutput.swift) shares the selected score, art and calibration with the PiP and external displays. [PhonePicture.swift](../Apps/Streaming/PhonePicture.swift) feeds AVKit PiP. [MacFilm.swift](../Apps/Streaming/MacFilm.swift) draws into Metal video textures and supplies the native AirPlay picker with playable H.264 clips. |
+| How do lyrics reach another display? | [StageOutput.swift](../Apps/Streaming/StageOutput.swift) shares the selected score, art and calibration with the PiP and external displays. [PhonePicture.swift](../Apps/Streaming/PhonePicture.swift) feeds AVKit PiP. [StageFilm.swift](../Apps/Streaming/StageFilm.swift) draws into Metal video textures. [MacFilm.swift](../Apps/Streaming/MacFilm.swift) supplies the native AirPlay picker with playable H.264 clips. |
 | What controls the TV frame rate? | [StageBudget.swift](../Packages/AksaraKit/Sources/AksaraKit/StageBudget.swift) uses completed GPU times to adjust scenery resolution. The last Metal pass samples the lettering at full resolution. |
 | What keeps the TV awake? | [PlaybackDisplay.swift](../Apps/Streaming/PlaybackDisplay.swift) owns the foreground idle request. [RemoteTests.swift](../Tests/TV/RemoteTests.swift) exercises focus, handoffs and fullscreen. |
 | Where is the phone widget? | [Apps/Drive](../Apps/Drive) has the widget, shortcuts, preferences and shared display state. |
@@ -72,13 +72,25 @@ Each World ID maps to one Gallery print. Keep the World IDs and existing print r
 | 63 | Midnight Motorway | Overdrive | Headlights, urgency |
 | 64 | Fireworks over the Bay | Starburst | Fireworks, celebration |
 
-The director weighs repeated imagery, semantic similarity, sentiment, pace and recent history. A seeded variation helps resolve close scores. Sector Nine and Last Broadcast require explicit imagery or deliberate selection. A general negative mood cannot trigger them. The pairing tests check all 65 round trips and 14 short lyric examples across 40 seeds each.
+Live playback ranks repeated imagery, semantic similarity, sentiment and pace with the bundled model. A stable recording seed varies close matches. Cover contrast, system sentiment tags and each device’s previous songs stay out of the ranking. The first lyric interpretation can replace the opening choice even after the record has departed. Later refinements keep the pair. Sector Nine and Last Broadcast require explicit imagery or deliberate selection. A general negative mood cannot trigger them.
+
+Run `bash Tools/verse-proof.sh` after building AksaraKit. The checks include all 65 round trips, 14 short examples across 40 seeds each, and 480 comparisons with different artwork, credits, source duration precision and reveal timing. The iPhone and TV `testFollowNowPlaying` fixture forces an exact lookup miss, delays the search past the opening, then checks for the same Midnight Harbour result as the Mac proof.
+
+[Lyric matching](../Packages/AksaraKit/Sources/AksaraServices/LyricMatch.swift) keeps the existing 1.8-second duration tolerance. A missing, mismatched, empty or untimed result can trigger a title and artist search, followed by one shorter query if guest credits warrant it. The automatic path leaves conflicting clocks for manual choice. Transport failures, rate limits and confirmed instrumental results never start a broader search.
 
 ## Check the displays
 
 For the record transition, launch a Debug simulator with `--proof --intro --swap --immersive -roomMode World -readAlong NO`. Watch the switch in both directions. The old words should clear as the camera pulls back into the record. Both pressings should be visible during the exchange. The incoming one opens into the next set. Repeat without `--intro` to test a first-beat entrance. Try Reduce Motion too.
 
 On the iPhone simulator, add `--video-print` to put the real PiP video frames above the stage. On a device, start PiP from the playback options, switch apps, skip in Spotify and return. On Mac, use More → AirPlay, wait for the system picker and select a video receiver. The “On AirPlay” label follows AVPlayer’s external playback state. Check the picture on the receiver and stop from More. The local movies are silent and the app removes them as the queue advances and on stop. A mirrored screen and a dedicated external scene are different paths.
+
+To check picture-in-picture frames on the iPhone simulator, run the **DriveTests/testWorldMovie** UI test. It uses the same pixel buffers as the native player in both the foreground and background paths. After changing a World shader, run `bash Tools/picture-plates.sh Build/Aksara.app/Contents/Resources/default.metallib` against a fresh Mac build. This regenerates all 65 text-free JPEGs used by the iPhone when Metal is unavailable.
+
+Mac PiP uses a silent timing track. A video composition substitutes each frame with the latest artwork in memory. To regenerate the timing track, run the following from the repository root with FFmpeg installed.
+
+```sh
+ffmpeg -f lavfi -i color=black:s=640x360:r=20:d=30 -an -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 40 -bf 0 -movflags +faststart -f mp4 Apps/Mac/PictureClock.m4v
+```
 
 For color checks, `Tools/verse-proof.sh` samples a mint reference and checks that model refinement preserves the palette. `Tools/world-proof.sh` draws each scene through both Metal paths and compares the mean red, green and blue channels before encoding. It writes the contact sheet to `Docs/Proof/Worlds28.jpg`. These checks cannot measure TV panel settings, HDR tone mapping or wireless latency.
 

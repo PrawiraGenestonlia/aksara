@@ -122,7 +122,9 @@ struct OutputPicker: View {
                     Image(systemName: "checkmark")
                   }
                 }.padding(.horizontal, television ? 30 : 14).frame(minHeight: television ? 96 : 56)
-                  .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                  #if !os(macOS)
+                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                  #endif
                   .contentShape(Rectangle())
               }.outlineStyle().accessibilityLabel(device.name)
                 .accessibilityHint(

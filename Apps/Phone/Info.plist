@@ -34,7 +34,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>32</string>
+	<string>44</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

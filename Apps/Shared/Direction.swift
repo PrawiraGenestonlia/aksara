@@ -141,10 +141,35 @@ struct StageDesign: Sendable {
     self.pair = pair
   }
   init(song: Recording) {
-    let key = song.id.isEmpty ? song.artist + song.title : song.id
+    let key =
+      song.id.isEmpty
+      ? Recording.key(song.artist) + "|" + Recording.key(song.title) : song.id
     self.init(seed: key.utf8.reduce(0) { ($0 * 131 + Int($1)) % 16_777_213 })
     titleMood = SongReading.titleMood(song.title)
   }
+  /// The same Spotify ID and timed text must give every live viewer the same pair.
+  /// Cover contrast and recent plays are local to a device. Neither gets a vote.
+  /// Only an actual interpretation can lock the set, never the opening placeholder.
+  func playback(
+    reading: SongReading?, local: ArtReading?, displayed: StageDesign?, revealed: Bool
+  ) -> Self {
+    var style = self
+    if let local { style.interpret(local) }
+    if let displayed, displayed.seed == seed, let previous = displayed.analysis, let local,
+      previous.identity == local.identity
+    {
+      style.preserveSet(displayed, lighting: revealed || previous.source != local.source)
+    } else {
+      var ranking = StageDesign(seed: seed)
+      ranking.titleMood = titleMood
+      ranking.analysis = local
+      ranking.select(reading, avoiding: [], playback: true)
+      style.pair = ranking.pair
+      style.pace = ranking.pace
+    }
+    return style
+  }
+
   // Keep phase stable if a material adjustment arrives during a song.
   var speed: Double { 0.08 + 0.161 * pace }
 
@@ -152,7 +177,7 @@ struct StageDesign: Sendable {
   /// to give songs with the same cover and similar timing different directions.
   mutating func select(
     _ reading: SongReading?, avoiding recent: [Int], book: SceneBook = SceneBook(), remix: Int = 0,
-    skip: Int? = nil, previousWorldGroup: Int? = nil
+    skip: Int? = nil, previousWorldGroup: Int? = nil, playback: Bool = false
   ) {
     pace = min(
       1, 0.67 * (reading?.pace ?? 0.42) + 0.19 * contrast + 0.14 * (reading?.repetition ?? 0.3))
@@ -171,6 +196,9 @@ struct StageDesign: Sendable {
     let avoid = recent.suffix(max(0, candidates.count - 1))
     let fresh = candidates.subtracting(avoid)
     let available = eligible.filter { fresh.contains($0.gallery.rawValue) }
+    // Use the recording to vary close matches instead of skipping a different
+    // set of recent songs on every screen. Keep strong location cues decisive.
+    let variation = analysis == nil ? 0.65 : playback && (cues.max() ?? 0) < 1.8 ? 0.57 : 0.18
     let polarity = analysis?.sentiment ?? 0
     let compatible = available.filter { match in
       if polarity < -0.27 { return match.valence <= 0.10 }
@@ -200,7 +228,6 @@ struct StageDesign: Sendable {
         book.votes[item.rawValue, default: 0] * 0.29
         + (book.favorites.contains(item.rawValue) ? 0.14 : 0)
       let insight = analysis.map(match.affinity) ?? 0
-      let variation = analysis == nil ? 0.65 : 0.18
       let score =
         insight + (analysis == nil ? affinity : affinity * 0.54) + learned + variation * random
         - mismatch * 1.18 - repeatCost
@@ -209,32 +236,6 @@ struct StageDesign: Sendable {
         pair = match
       }
     }
-  }
-}
-
-@MainActor final class ArtHistory {
-  static let shared = ArtHistory()
-  private var played: [(Int, ScenePair)] = []
-  func select(
-    _ style: inout StageDesign, reading: SongReading?, book: SceneBook = SceneBook(),
-    remix: Int = 0, skip: Int? = nil
-  ) {
-    let same = played.last?.0 == style.seed ? played.last?.1 : nil
-    let history = played.filter { $0.0 != style.seed }
-    style.select(
-      reading, avoiding: history.map { $0.1.gallery.rawValue }, book: book, remix: remix,
-      skip: skip, previousWorldGroup: history.last?.1.world.group
-    )
-    if let same, book.pool.contains(same.gallery.rawValue), skip == nil, style.analysis == nil {
-      style.pair = same
-      return
-    }
-    remember(style)
-  }
-  func remember(_ style: StageDesign) {
-    if played.last?.0 == style.seed { played.removeLast() }
-    played.append((style.seed, style.pair))
-    if played.count > 14 { played.removeFirst() }
   }
 }
 

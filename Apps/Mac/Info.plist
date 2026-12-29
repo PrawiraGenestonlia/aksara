@@ -29,14 +29,16 @@
 			<string>local.aksara.mac.spotify</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>local-aksara-phone-spotify</string>
+				<string>$(AKSARA_MAC_REDIRECT_SCHEME)</string>
 			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>32</string>
+	<string>44</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.entertainment</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Read the current song and playback time from Spotify on this Mac to show synced lyrics. Aksara sends no playback commands through Automation.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

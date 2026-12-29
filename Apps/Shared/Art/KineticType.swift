@@ -279,17 +279,22 @@ struct KineticType: SurfaceBridge {
     return diffuse
   }
 
-  #if os(macOS)
+  #if !os(tvOS)
     // Reuse this view's pipeline and glyph cache on an IOSurface, with no
     // window, screen capture, second display link or access to player chrome.
     private var filmPass: MTLRenderPassDescriptor?
     private var filmed = false
 
     func render(_ sample: KineticType, into texture: MTLTexture) -> Bool {
+      guard sample.mode != .world || Self.engine?.environment != nil else { return false }
       let size = CGSize(width: texture.width, height: texture.height)
       if bounds.size != size {
         autoResizeDrawable = false
-        setFrameSize(size)
+        #if os(macOS)
+          setFrameSize(size)
+        #else
+          frame = CGRect(origin: .zero, size: size)
+        #endif
         drawableSize = size
       }
       let pass = MTLRenderPassDescriptor()
@@ -390,7 +395,7 @@ struct KineticType: SurfaceBridge {
         }
       }
     }
-    #if os(macOS)
+    #if !os(tvOS)
       guard let pass = filmPass ?? currentRenderPassDescriptor else { return }
       let drawable = filmPass == nil ? currentDrawable : nil
       guard filmPass != nil || drawable != nil else { return }
@@ -632,7 +637,7 @@ struct KineticType: SurfaceBridge {
       }
       submitted = true
     #endif
-    #if os(macOS)
+    #if !os(tvOS)
       if let drawable {
         command.present(drawable)
       } else {

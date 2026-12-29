@@ -12,7 +12,9 @@ from pathlib import Path
 s = Path('Apps/Streaming/SpotifySession.swift').read_text()
 start = s.index('  private let network: URLSession = {')
 end = s.index('  }()',start)+len('  }()')
-s = s[:start]+'  let network = PlaybackReplies()'+s[end:]
+s = s[:start]+'  let network = PlaybackReplies()\n  let desktopFixture = DesktopReplies()'+s[end:]
+assert s.count('DesktopSpotify()') == 1
+s = s.replace('DesktopSpotify()', 'desktopFixture')
 key = 'private var grant = Grant.load()'
 assert s.count(key)==1
 s=s.replace(key,'private var grant: Grant?')

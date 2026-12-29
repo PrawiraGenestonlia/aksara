@@ -59,6 +59,17 @@ func uptime() -> Micros { Micros(ProcessInfo.processInfo.systemUptime * 1_000_00
   }
 }
 
+// Never address the user's Spotify process from a test. The first read
+// simulates denied Automation access, then a retry with an idle player.
+@MainActor final class DesktopReplies {
+  var reads = 0
+  func read(previous: PlayingTrack?) async throws -> PlayingTrack? {
+    reads += 1
+    if reads == 1 { throw DesktopSpotify.Failure.denied }
+    return nil
+  }
+}
+
 extension SpotifySession {
   static func isolated() -> SpotifySession {
     let s = SpotifySession()
@@ -80,6 +91,30 @@ extension SpotifySession {
     throw NSError(domain: "Timed out waiting for playback", code: 1)
   }
   @MainActor static func main() async throws {
+    let gallery = SpotifySession()
+    gallery.setActive(true)
+    precondition(!gallery.connected && gallery.desktopFixture.reads == 0)
+    gallery.connect("")
+    precondition(!gallery.busy && gallery.loginError != nil)
+    gallery.startReadingDesktop()
+    precondition(gallery.readingDesktop && gallery.connected && gallery.loginError == nil)
+    precondition(!gallery.hasLibrary && !gallery.canControl)
+    try await waitFor { gallery.needsAutomation }
+    gallery.retryDesktop()
+    try await waitFor { gallery.desktopFixture.reads == 2 }
+    precondition(!gallery.needsAutomation && gallery.track == nil && gallery.network.calls.isEmpty)
+    gallery.stopReadingDesktop()
+    precondition(!gallery.readingDesktop && !gallery.connected && !gallery.needsAutomation)
+    gallery.endLogin("Window closed")
+    precondition(gallery.loginError == "Window closed")
+    gallery.setActive(false)
+    let connected = SpotifySession.isolated()
+    connected.startReadingDesktop()
+    precondition(!connected.readingDesktop && connected.hasLibrary && connected.canControl)
+    precondition(connected.desktopFixture.reads == 0)
+    connected.setActive(false)
+    print("Passed Live Gallery, denied access, retry, exit, and account isolation")
+
     let item = try LibraryPage(
       data: Data(#"{"items":[{"item":{"id":"new","type":"track","name":"New"}}],"offset":0}"#.utf8),
       shelf: .songs, parent: nil

@@ -4,9 +4,9 @@
 
 ## First run on a Mac
 
-Build 32 uses Swift 6, SwiftUI, Metal, optional MusicKit and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
+Aksara uses Swift 6, SwiftUI, Metal, optional MusicKit and a local Swift package. Its deployment targets are macOS 15, iOS 18 and tvOS 18. The reference development machine used Apple silicon, Xcode 27.3 with the Metal Toolchain, Swift 6.4 and Python 3. Install the simulator runtimes for the platforms you want. No package service, model download or server setup is needed.
 
-Run **AksaraTV**, **AksaraPhone** or **AksaraMac** from Xcode with no arguments. Choose **Enter exhibition** without signing in, or follow the Spotify instructions below to connect music. The same app includes both experiences. The [release checklist](Submission.md) covers one future App Store listing.
+Run **AksaraTV**, **AksaraPhone** or **AksaraMac** from Xcode with no arguments. Choose **Enter exhibition** without signing in, or follow the Spotify instructions below to connect music. The [release checklist](Submission.md) covers one future App Store listing.
 
 ```sh
 git clone https://github.com/PrawiraGenestonlia/aksara.git
@@ -83,7 +83,17 @@ The build script runs the same command automatically. It accepts only the settin
 - The app requests `user-read-playback-state`, `user-modify-playback-state`, `playlist-read-private`, `playlist-read-collaborative` and `user-library-read` in one sign-in. Make sure the account can access your provider app. Spotify requires Premium for [starting and resuming playback](https://developer.spotify.com/personal/documentation/web-api/reference/start-a-users-playback).
 - The prefix expands to `.mac`, `.tv`, `.phone` and `.phone.drive` targets. Use the same team for the iPhone app and widget. They share a display Keychain group under the same prefix. Keep your original prefix to update an existing installation in place.
 - In Xcode, select the corresponding scheme, choose your paired device, check **Signing & Capabilities**, then run. For Apple TV pairing, open **Settings → Remotes and Devices → Remote App and Devices** on the TV and use Xcode’s device window on the same network. Keep device names, IDs and pairing codes out of commits.
-- To create a local Mac package with both IDs configured, quit the local app and run `bash Tools/package.sh`. The script verifies signing and both identifiers before replacing `Build/Aksara.app`. It saves the previous copy under `.artifacts/package.*/Previous.app`. This is a local development package.
+- To create a local Mac package with both IDs configured, quit the local app and run `bash Tools/package.sh`. The script verifies signing and both identifiers before replacing `Build/Aksara.app`. It moves the local release product into place and keeps the previous installation compressed in `.artifacts/Previous.zip` to avoid duplicate Spotify callbacks. This is a local development package.
+
+## Now Playing
+
+Lyrics use the player’s song information and playback clock. Aksara does not use a microphone, system audio, a screen recording or a music recognition service. [Apple’s Now Playing framework](https://developer.apple.com/videos/play/wwdc2026/312/) lets apps publish information for Control Center. It does not provide a public feed of every other player’s current track. An unsupported player will not appear in Aksara.
+
+1. **Connected playback** — Choose **Sign in to Spotify** on Mac or **Open Live Gallery** on iPhone and Apple TV. A new sign-in on Mac opens the library, where **Live Gallery** or **⌘L** returns to the artwork. When reopening with a song playing, Aksara uses the [account’s active playback](https://developer.spotify.com/documentation/web-api/reference/get-information-about-the-users-current-playback), even on another device. On iPhone and Apple TV, sign-in opens Live Gallery. Choose **Playlists** to browse, or **Open library** when idle. Use the waveform on the shelf to return to Live Gallery. Opening the viewer never starts playback or transfers it to a different speaker.
+2. **Mac without a Spotify connection in Aksara** — Open the Spotify desktop app, then select **Open Live Gallery** in Aksara. Allow macOS Automation for Spotify. The system may call this permission “control”. Aksara only reads song details, playback state and position. If Spotify is closed you can choose **Open Spotify**. Opening Live Gallery alone never launches Spotify or controls playback. Move the pointer to reveal the controls and choose **… → Back to welcome** to leave Live Gallery. Use the upper-right button for full screen. Escape exits full screen when no menu is open. The Spotify scripting interface does not expose the Private Session flag. Stop following before a private session.
+3. The local Mac path needs the LRCLIB application ID for lyrics. It does not use a Spotify Web API client ID. To restore denied access, allow Spotify under Aksara in **System Settings → Privacy & Security → Automation**, then choose **Try again** in the viewer.
+4. Aksara uses the player’s position even when you join mid-song. A new timed match follows pauses, skips and seeks as the player reports them. Read-only playback stays under the original player’s control. If the exact result lacks timing, Aksara searches LRCLIB by title and artist. A close duration and matching credits help it distinguish releases. Choose **… → Lyrics → Find lyrics** when the match is uncertain.
+5. To compare two displays, enable **Show lyrics** and **Match art to lyrics** on both. Play the same Spotify track, choose **World** and wait for the timed lyrics. The scene names should agree. Different recordings, a missing match or a manual lyric selection can change the result. Album art can tint the lighting on a signed-in device.
 
 ## Apple Music
 
@@ -106,17 +116,19 @@ If the catalog fails after consent, verify that the exact signed bundle ID has M
 
 ## Spotify controls
 
-1. Choose **Connect Spotify** on each device. On TV follow the sign-in prompt with a nearby phone or tablet. If the Mac or iPhone sheet closes early, try **Sign in through browser**. **Update Spotify access** upgrades an older sign-in missing library or control scopes.
-2. Enable **Show lyrics** separately if you want to use LRCLIB. A track can play on another speaker. When controls are visible, the display identifies the output Spotify reports.
+1. Choose **Sign in to Spotify** on Mac or **Open Live Gallery** on iPhone and Apple TV. On TV follow the sign-in prompt with a nearby phone or tablet. If the Mac or iPhone sign-in sheet closes early, use the browser option below the error. **Update Spotify access** upgrades an older sign-in missing library or control scopes.
+2. **Show lyrics** is on by default. Aksara remembers an explicit choice to disable it for the player. A track can play on another speaker. When controls are visible, the display identifies the output Spotify reports.
 3. Pick an album, playlist or song. The shelf and track lists load more as you scroll. Search also checks later pages. With no active session, choose a speaker. If none appear, open Spotify on the intended device and refresh. A paused player can be resumed from the shelf.
 4. On TV, fullscreen normally opens automatically. Select brings back the controls. Back returns to the shelf. The foreground fullscreen view requests that tvOS stay awake, including through temporary handoffs. Your display may have separate panel protection.
-5. If a line consistently arrives early or late, adjust **Lyrics → Earlier / Later**. A different recording needs **Wrong lyrics?**. Some results have only plain text or no lyrics. Private sessions, local files, podcasts and ads are excluded.
+5. Choose **… → Lyrics**. If a line consistently arrives early or late, use **Earlier** or **Later**. For a different recording select **Choose another recording…**. Some results have only plain text or no lyrics. Private sessions, local files, podcasts and ads are excluded.
 
 ### Drive on iPhone
 
 Set up **Settings → CarPlay** while parked. Choose a favorite or keep **Controls only**. Add the **Drive** widget to a supported vehicle’s widget stack from iPhone Settings, or use the **Start Drive** shortcut. Drive offers playback controls without a standalone CarPlay launcher or animated lyrics. Its optional locked access is off by default.
 
 ## What leaves the device
+
+The optional Mac Automation connection reads song metadata from the running Spotify app locally. The same LRCLIB lookup described below applies. Aksara captures no system audio, microphone input or screen content.
 
 When included, MusicKit handles Apple Music authorization, library requests, catalog searches, artwork and playback with Apple. Aksara stores the chosen service, lyric preferences and pinned playlist IDs locally. The music services keep separate playback sessions.
 
