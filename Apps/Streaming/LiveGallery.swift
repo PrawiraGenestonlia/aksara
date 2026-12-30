@@ -138,7 +138,6 @@ struct GalleryCaption: View {
   /// exhibition remain available when someone cancels or declines sign-in.
   struct GallerySignIn: View {
     let spotify: SpotifySession
-    var inMenu = false
     var leave: (() -> Void)?
 
     var body: some View {
@@ -153,12 +152,6 @@ struct GalleryCaption: View {
                 spotify.loginError = nil
               }.tabStyle().frame(minHeight: 44)
             }
-          }
-        } else if inMenu {
-          GalleryMenuItem(label: "Sign in to Spotify", icon: "arrow.up.right", detail: "Playlists")
-          {
-            leave?()
-            spotify.connect(spotify.savedClient)
           }
         } else {
           Button {
@@ -393,7 +386,7 @@ struct GalleryWaiting: View {
     private var guidance: String {
       if spotify.readingDesktop && spotifyURL == nil && !spotify.needsAutomation {
         return
-          "Install the Spotify app on this Mac, or sign in below to follow music on another device."
+          "Install Spotify on this Mac or sign in through Advanced Settings to follow another device."
       }
       return message
     }
@@ -406,7 +399,16 @@ struct GalleryWaiting: View {
         GalleryLandscape(index: index, portrait: geo.size.width < 620)
         VStack(alignment: .leading, spacing: 16) {
           #if os(macOS)
-            GalleryFullScreen().frame(maxWidth: .infinity, alignment: .trailing)
+            GalleryMore(hint: "Advanced Settings") { options = true }
+              .frame(maxWidth: .infinity, alignment: .trailing)
+              .popover(isPresented: $options, arrowEdge: .top) {
+                GalleryMenuItem(label: "Advanced Settings", icon: "gearshape", detail: "⌘,") {
+                  options = false
+                  settings()
+                }
+                .padding(12).frame(width: 268)
+                .foregroundStyle(ink).preferredColorScheme(.dark)
+              }
           #endif
           Spacer()
           Text("Live Gallery")
@@ -425,9 +427,6 @@ struct GalleryWaiting: View {
               Button("Open Spotify") { NSWorkspace.shared.open(url) }
                 .primaryActionStyle().help("Open the Spotify app to choose a song")
             }
-            if spotify.readingDesktop {
-              GallerySignIn(spotify: spotify, leave: leave).padding(.top, 6)
-            }
           #endif
           Spacer()
           HStack {
@@ -435,26 +434,7 @@ struct GalleryWaiting: View {
               title: ArtPiece.collection[index].title, number: index + 1,
               count: ArtPiece.collection.count)
             Spacer()
-            #if os(macOS)
-              GalleryMore(hint: "Back and settings") { options = true }
-                .popover(isPresented: $options, arrowEdge: .bottom) {
-                  VStack(spacing: 2) {
-                    GalleryMenuItem(
-                      label: spotify.readingDesktop ? "Back to welcome" : "Back to library",
-                      icon: "arrow.uturn.backward", detail: spotify.readingDesktop ? "Esc" : "⌘2"
-                    ) {
-                      options = false
-                      leave()
-                    }
-                    GalleryMenuItem(label: "Settings…", icon: "gearshape", detail: "⌘,") {
-                      options = false
-                      settings()
-                    }
-                  }
-                  .padding(12).frame(width: 252)
-                  .foregroundStyle(ink).preferredColorScheme(.dark)
-                }
-            #else
+            #if !os(macOS)
               Button(action: settings) {
                 Image(systemName: "gearshape").font(.system(size: television ? 34 : 19))
                   .frame(width: 44, height: 44)

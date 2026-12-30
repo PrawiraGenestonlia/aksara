@@ -15,10 +15,26 @@ import SwiftUI
     @ObservationIgnored private var deadline = ContinuousClock.now
     @ObservationIgnored private var usingKeyboard = false
 
-    func toggleFullScreen() {
-      guard let window else { return }
+    // Only restore the window when Focus itself put it in full screen.
+    // This state belongs to the window and survives a change of track.
+    @ObservationIgnored private var enteredForFocus = false
+
+    func enterFocus() {
+      guard let window, !window.styleMask.contains(.fullScreen), !enteredForFocus else { return }
       if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+      enteredForFocus = true
       window.toggleFullScreen(nil)
+    }
+
+    func restoreWindow() {
+      guard enteredForFocus, let window, window.styleMask.contains(.fullScreen) else { return }
+      enteredForFocus = false
+      window.toggleFullScreen(nil)
+    }
+
+    func leftFullScreen() {
+      enteredForFocus = false
+      reveal()
     }
 
     func autoHide(_ on: Bool) {
@@ -73,31 +89,6 @@ struct GalleryMore: View {
   }
 }
 
-#if os(macOS)
-  /// The window owns fullscreen, while Focus only affects the artwork overlay.
-  struct GalleryFullScreen: View {
-    @Environment(GalleryControls.self) private var controls
-    @Environment(\.playerWindowFullscreen) private var fullscreen
-    var body: some View {
-      let label = fullscreen ? "Exit Full Screen" : "Enter Full Screen"
-      Button(action: controls.toggleFullScreen) {
-        Image(
-          systemName: fullscreen
-            ? "arrow.down.forward.and.arrow.up.backward" : "arrow.up.left.and.arrow.down.right"
-        )
-        .font(.system(size: 15, weight: .semibold))
-        .frame(width: 38, height: 38)
-        .background(.black.opacity(0.20), in: Circle())
-        .overlay(Circle().strokeBorder(ink.opacity(0.22), lineWidth: 0.8))
-        .frame(width: 44, height: 44).contentShape(Circle())
-      }
-      .transportStyle()
-      .accessibilityLabel(label).help(label)
-    }
-  }
-
-#endif
-
 /// The row height is independent of the icon or current selection. Longer
 /// labels remain readable when the popover is close to the window edge.
 struct GalleryMenuItem: View {
@@ -106,7 +97,16 @@ struct GalleryMenuItem: View {
   var detail: String?
   var submenu = false
   var selected = false
+  var previewed = false
   let action: () -> Void
+
+  private var submenuArrow: String {
+    #if os(iOS)
+      "chevron.right"
+    #else
+      "chevron.left"
+    #endif
+  }
 
   var body: some View {
     Button(action: action) {
@@ -123,13 +123,14 @@ struct GalleryMenuItem: View {
           Image(systemName: "checkmark")
             .font(.system(size: television ? 25 : 15, weight: .semibold))
         } else if submenu {
-          Image(systemName: "chevron.right").font(
+          Image(systemName: submenuArrow).font(
             .system(size: television ? 23 : 13, weight: .semibold))
         }
       }
       .padding(.horizontal, television ? 20 : 10).frame(minHeight: television ? 68 : 39)
     }
     .galleryRowStyle()
+    .background(ink.opacity(previewed ? 0.075 : 0), in: RoundedRectangle(cornerRadius: television ? 16 : 8))
     .accessibilityLabel(label).accessibilityValue(detail ?? "")
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
@@ -236,7 +237,7 @@ struct FollowPosition: View {
       let state =
         current == nil ? "Waiting for Spotify" : active ? "Playing in Spotify" : "Paused in Spotify"
       let status = current == nil ? "Waiting" : active ? "Spotify" : "Paused"
-      let details = showTrack ? track.song.title + " · " + track.artists + " · " + state : state
+      let details = track.song.title + " · " + track.artists + " · " + state
       let elapsed = current.map(clock) ?? "–:––"
       let length = clock(track.song.duration)
       let glyph = Image(
@@ -260,6 +261,7 @@ struct FollowPosition: View {
       }
       .lineLimit(1).truncationMode(.tail)
       .accessibilityElement(children: seeking == nil ? .ignore : .contain)
+      .accessibilityIdentifier("track-clock")
       .accessibilityLabel(details)
       .accessibilityValue(current == nil ? "" : elapsed + " of " + length)
       .help(seeking == nil ? details + " · Use Spotify to control playback" : details)

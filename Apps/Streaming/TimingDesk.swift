@@ -23,12 +23,28 @@ import SwiftUI
       if delayed && parts.path == "/api/get" { throw LyricsLibrary.Failure.missing }
       let row: [String: Any] = [
         "id": 7, "trackName": title, "artistName": fields["artist_name"] ?? "",
-        "albumName": fields["album_name"] ?? "Harbour", "instrumental": false,
+        "albumName": fields["album_name"] ?? (delayed ? "Cover Collaborations" : "Harbour"),
+        "instrumental": false,
         "duration": Double(fields["duration"] ?? "") ?? (delayed ? 120 : 186),
         "syncedLyrics":
           "[00:00.00]\(opening)\n[00:06.00]Fold the moon into the tide\n[00:12.00]The last boat slips away\n[00:20.00]Lanterns drift across the bay\n[00:32.00]Carry the light\n[00:46.00]Follow the current",
       ]
-      if parts.path == "/api/search" { return try JSONSerialization.data(withJSONObject: [row]) }
+      if parts.path == "/api/search" {
+        // A delayed automatic match must resolve the same conflicting
+        // release data as the manual picker, without needing a selection.
+        if delayed {
+          var duplicate = row
+          duplicate["id"] = 8
+          duplicate["albumName"] = "Cover Collaborations - EP"
+          duplicate["syncedLyrics"] = (row["syncedLyrics"] as? String)?.replacingOccurrences(
+            of: "[00:20.00]", with: "[00:20.10]")
+          var outlier = row
+          outlier["id"] = 9
+          outlier["syncedLyrics"] = "[00:05.00]Other timing"
+          return try JSONSerialization.data(withJSONObject: [outlier, row, duplicate])
+        }
+        return try JSONSerialization.data(withJSONObject: [row])
+      }
       return try JSONSerialization.data(withJSONObject: row)
     }
   #endif
@@ -62,7 +78,9 @@ struct RecordingPicker: View {
           HStack {
             Text("Other versions").font(.title2.bold())
             Spacer()
-            Button("Done") { dismiss() }.tabStyle().frame(minHeight: 44)
+            #if !os(tvOS)
+              Button("Done") { dismiss() }.tabStyle().frame(minHeight: 44)
+            #endif
           }
           Text(verbatim: track.song.title).font(.headline).foregroundStyle(brass)
           if searching { ProgressView() }
@@ -95,7 +113,8 @@ struct RecordingPicker: View {
           defer { searching = false }
           report = ""
           do {
-            rows = try await LyricSource.library.alternatives(track.song, appID: LyricSource.appID)
+            rows = try await LyricSource.library.alternatives(
+              track.song, appID: LyricSource.appID, credits: track.artists)
             if rows.isEmpty { report = "No other timed versions found." }
           } catch {
             if !Task.isCancelled { report = "Couldn’t load versions from LRCLIB. Try again later." }
@@ -104,6 +123,8 @@ struct RecordingPicker: View {
     }.background(paper.ignoresSafeArea()).preferredColorScheme(.dark)
       #if os(macOS)
         .frame(width: 550, height: 560)
+      #elseif os(tvOS)
+        .onExitCommand { dismiss() }
       #endif
   }
 }

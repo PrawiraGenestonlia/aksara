@@ -65,7 +65,7 @@ import XCTest
     XCTAssertTrue(app.buttons["Open library"].exists)
     #if os(macOS)
       XCTAssertTrue(app.buttons["More"].exists)
-      XCTAssertTrue(app.buttons["Enter Full Screen"].exists || app.buttons["Exit Full Screen"].exists)
+      XCTAssertFalse(app.buttons["Enter Full Screen"].exists || app.buttons["Exit Full Screen"].exists)
       XCTAssertFalse(app.buttons["Sign in to Spotify"].exists)
     #endif
     XCTAssertFalse(app.buttons["Share audio"].exists)
@@ -75,13 +75,14 @@ import XCTest
     // The report starts 21 seconds into the song. Matching the first line
     // would reveal a disconnected presentation clock.
     XCTAssertTrue(ink.wait(for: \.label, toEqual: "Lanterns drift across the bay", timeout: 23))
-    // Exact lookup misses. Search completes after the 4.3s opening. All
-    // platforms must show the lyric match, not the provisional Rainy Loft.
+    // Exact lookup misses. The timed search returns a renamed cover collection
+    // after the opening. The matching line and scene must appear automatically.
     let resolved = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier == %@ AND value CONTAINS %@", "kinetic-ink", "Midnight Harbour"))
     XCTAssertTrue(resolved.firstMatch.waitForExistence(timeout: 4), app.debugDescription)
     XCTAssertTrue(app.buttons["Pause"].exists)
-    XCTAssertTrue(app.buttons["Playlists"].exists)
+    XCTAssertFalse(app.buttons["Playlists"].exists)
+    XCTAssertFalse(app.buttons["Playing on"].exists)
     XCTAssertTrue(app.buttons["More"].exists)
     XCTAssertFalse(app.buttons["Lyrics"].exists)
     XCTAssertFalse(app.buttons["Open Library"].exists)
@@ -100,7 +101,11 @@ import XCTest
     #else
       app.buttons["Privacy & credits"].activateArtControl()
     #endif
-    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 6))
+    #if os(tvOS)
+      XCTAssertFalse(app.buttons["Done"].exists)
+    #else
+      XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 6))
+    #endif
     let privacy = app.staticTexts.containing(
       NSPredicate(format: "label CONTAINS %@", "Aksara doesn’t upload"))
     XCTAssertTrue(privacy.firstMatch.waitForExistence(timeout: 4), app.debugDescription)
@@ -132,12 +137,12 @@ import XCTest
       try await Task.sleep(for: .seconds(6))
       press("View · Gallery", .left)
       press("Hide controls", .right)
-      XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 3))
+      XCTAssertTrue(app.buttons["Write a line"].waitForNonExistence(timeout: 3))
       XCTAssertTrue(ink.wait(for: \.label, toEqual: "The sea keeps time", timeout: 23))
       try await Task.sleep(for: .seconds(26))
-      XCTAssertFalse(app.buttons["Done"].exists)
+      XCTAssertFalse(app.buttons["Write a line"].exists)
       remote.press(.select)
-      XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 4))
+      XCTAssertTrue(app.buttons["Write a line"].waitForExistence(timeout: 4))
       remote.press(.menu)
       XCTAssertTrue(app.buttons["Enter exhibition"].waitForExistence(timeout: 5))
     }
@@ -188,11 +193,11 @@ import XCTest
     #else
       app.buttons["Hide controls"].activateArtControl()
     #endif
-    XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 4))
+    XCTAssertTrue(app.buttons["Write a line"].waitForNonExistence(timeout: 4))
     try await capture("Unframed")
     #if os(tvOS)
       remote.press(.select)
-      XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Write a line"].waitForExistence(timeout: 5))
       remote.press(.menu)
     #else
       #if os(macOS)

@@ -358,6 +358,41 @@ import XCTest
       XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
+    func testFocusAndDeviceOptions() {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["--proof", "--controls", "--initial-gallery", "--preview-library"]
+      app.launch()
+      XCTAssertTrue(app.buttons["Live Gallery"].waitForExistence(timeout: 8))
+      app.buttons["Live Gallery"].tap()
+      let more = app.buttons["More"]
+      XCTAssertTrue(more.waitForExistence(timeout: 8), app.debugDescription)
+      let artwork = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      artwork.tap()
+      XCTAssertTrue(more.waitForNonExistence(timeout: 3))
+      artwork.tap()
+      XCTAssertTrue(more.waitForExistence(timeout: 3))
+      more.tap()
+      app.buttons["Focus"].tap()
+      XCTAssertTrue(more.waitForNonExistence(timeout: 3))
+      XCTAssertFalse(app.buttons["Pause"].exists)
+      artwork.tap()
+      XCTAssertTrue(more.waitForExistence(timeout: 3))
+      more.tap()
+      app.buttons["Playing on"].tap()
+      XCTAssertTrue(app.buttons["Refresh devices"].waitForExistence(timeout: 4), app.debugDescription)
+      XCTAssertTrue(app.buttons["Terrace"].exists)
+      app.buttons["Done"].tap()
+      XCTAssertTrue(more.waitForExistence(timeout: 4))
+      more.tap()
+      app.buttons["Advanced Settings"].tap()
+      XCTAssertTrue(app.buttons["Privacy & credits"].waitForExistence(timeout: 4))
+      app.buttons["Done"].tap()
+      more.tap()
+      app.buttons["Go to playlists"].tap()
+      XCTAssertTrue(app.buttons["Playlists"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testPortraitPlayback() throws {
       continueAfterFailure = false
       let app = XCUIApplication()
@@ -367,16 +402,23 @@ import XCTest
       XCTAssertTrue(more.waitForExistence(timeout: 8), app.debugDescription)
       XCTAssertFalse(app.buttons["Lyrics"].exists)
       let screen = app.windows.firstMatch.frame
-      let expand = app.buttons["Hide controls"]
-      XCTAssertGreaterThan(expand.frame.midX, screen.midX)
-      XCTAssertLessThan(expand.frame.midY, screen.midY)
+      XCTAssertFalse(app.buttons["Hide controls"].exists)
       let origin = more.frame
+      XCTAssertGreaterThan(origin.midX, screen.midX)
+      XCTAssertLessThan(origin.midY, screen.midY)
       XCTAssertFalse(app.buttons["Mode"].exists)
       XCTAssertFalse(app.buttons["View · Gallery"].exists)
       XCTAssertEqual(app.buttons["Pause"].frame.midX, screen.midX, accuracy: 2)
-      XCTAssertEqual(app.buttons["Playlists"].frame.midY, origin.midY, accuracy: 2)
+      XCTAssertFalse(app.buttons["Playlists"].exists)
+      XCTAssertFalse(app.buttons["Playing on"].exists)
+      XCTAssertFalse(app.buttons["Go to playlists"].exists)
       capture("Portrait")
       more.tap()
+      XCTAssertTrue(app.buttons["Focus"].waitForExistence(timeout: 4))
+      XCTAssertTrue(app.buttons["Go to playlists"].exists)
+      XCTAssertTrue(app.buttons["Advanced Settings"].exists)
+      XCTAssertEqual(app.buttons["Playing on"].value as? String, "Kitchen speaker")
+      capture("PlayerMenu")
       let tools = app.buttons["Lyrics"]
       XCTAssertTrue(tools.waitForExistence(timeout: 4))
       tools.tap()

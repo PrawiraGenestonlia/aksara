@@ -12,9 +12,9 @@ Turn a living room into an exhibition of moving type, light and landscapes. Watc
 
 Open `Aksara.xcodeproj`, choose **AksaraTV**, **AksaraPhone** or **AksaraMac** and run with **⌘R**. Choose **Enter exhibition** for eight original works on a loop. From inside, choose **Write a line** to make a piece of your own. Try “The last tram carries the rain home”. Select the view name to switch between World, Midnight and Gallery. Hide the controls with the diagonal arrows. Tap, click or press Select to reveal them.
 
-On Mac, press **Return** or choose **Open Live Gallery** to read the song and playback position from the Spotify desktop app. This uses macOS Automation and needs no Spotify sign-in in Aksara. Control playback in Spotify. World, Midnight and Gallery share one layout. Move the pointer to reveal the track and progress. Use the upper-right arrows for full screen. Open **…** at the lower right to see the scene name, change modes, adjust lyrics, or go back. Signing in adds **Playlists** and playback buttons under the track. Other devices use a connected player. Aksara never records audio or the screen. [How Now Playing works](Docs/Setup.md#now-playing).
+On Mac, press **Return** or choose **Open Live Gallery** to read the song and playback position from the Spotify desktop app. This uses macOS Automation and needs no Spotify sign-in in Aksara. Control playback in Spotify. World, Midnight and Gallery share one layout. Move the pointer to reveal the track and progress. Open **…** at the upper right to see the scene name, change modes, adjust lyrics or enter **Focus**. Signing in adds playback buttons below the track and **Go to playlists** in the menu. Other devices use a connected player. Aksara never records audio or the screen. [How Now Playing works](Docs/Setup.md#now-playing).
 
-For playlists, albums and playback controls, choose **Sign in to Spotify** on Mac or **Open Live Gallery** on iPhone and Apple TV. Playback control requires Spotify Premium. On Mac you can also sign in from **More** in Live Gallery. A new Mac sign-in opens your library. Select **Live Gallery** or press **⌘L** to see the current song. On iPhone and Apple TV, a new sign-in opens Live Gallery. Choose **Playlists** to browse or **Open library** when idle. The waveform on the record shelf takes you back to Live Gallery. Once connected, use the framed picture button on the record shelf to revisit the exhibition. It runs on its own clock.
+For playlists, albums and playback controls, choose **Sign in to Spotify** on Mac or **Open Live Gallery** on iPhone and Apple TV. Playback control requires Spotify Premium. On Mac you can also sign in from **… → Advanced Settings** in Live Gallery. A new Mac sign-in opens your library. Select **Live Gallery** or press **⌘L** to see the current song. On iPhone and Apple TV, a new sign-in opens Live Gallery. Choose **… → Go to playlists** to browse or **Open library** when idle. The waveform on the record shelf takes you back to Live Gallery. Once connected, use the framed picture button on the record shelf to revisit the exhibition. It runs on its own clock.
 
 ### Reproduce a specific scene in the simulator
 
@@ -54,13 +54,18 @@ A TV can display a track playing on a different speaker while the Mac stays off.
 
 ### Player controls
 
+In Live Gallery, open **…** at the top right. Hover over **Mode** or **Lyrics** on Mac to see the choices. On TV, highlight a row and move left into its choices. On iPhone, tap the row.
+
 | To do this | Use |
 | --- | --- |
 | Start music | Open a playlist or album sleeve and choose a track. Use **More** for shuffle and repeat. |
+| See the current speaker | Choose **… → Playing on**. You can also choose where new music starts. Current playback stays on its speaker. |
 | Change the view | In Live Gallery, choose **… → Mode**. **Gallery** animates the type, **World** puts it in a setting and **Midnight** lowers the light. |
 | Read along | Choose **… → Lyrics → Sing along** and return with **Show artwork**. |
 | Correct a mismatch | Open **… → Lyrics** and choose **Find lyrics** or **Choose another recording…**. **Earlier** and **Later** adjust by 0.1 seconds for the current song and output. |
-| Clear the screen | On Mac choose **… → Hide controls** and click the art to bring them back. On iPhone and TV choose the upper-right arrows and tap the stage or press Select to reveal the controls. |
+| Show or hide controls | Click or tap the artwork. On Apple TV, press Select to show the controls and Select again to hide them. Move up for **…** or down for playback. Back closes menus. |
+| Enter full screen | Choose **… → Focus**. Clicking the artwork leaves the Mac window size alone. Press Escape to exit full screen. |
+| Keep Apple TV awake | **… → Advanced Settings → Keep TV awake** defaults to four hours after the last remote input. Choose **While open** for a longer installation. |
 | Get around on Mac | ⌘1 opens the player, ⌘2 the shelf and ⌘F search. Choose **Listening → Mini Player** or press ⇧⌘M for the floating player. Space toggles playback in the player, including with controls hidden. |
 
 ## Lyrics on another screen

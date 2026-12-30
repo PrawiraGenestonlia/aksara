@@ -60,9 +60,6 @@ struct ArtInformation: View {
             "Original typography and environments rendered with Metal. Manrope and Instrument Serif are distributed under the SIL Open Font License. Language analysis uses Sentence Transformers all-MiniLM-L6-v2 under the Apache License 2.0."
           )
         }
-        #if os(tvOS)
-          Button("Done") { dismiss() }
-        #endif
       }.formStyle(.grouped).navigationTitle("Privacy & credits")
         #if !os(tvOS)
           .toolbar { Button("Done") { dismiss() } }

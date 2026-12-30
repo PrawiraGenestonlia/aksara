@@ -23,7 +23,7 @@ struct Exhibition: View {
   @State private var rendering = false
   @State private var problem = false
   @FocusState private var focus: Target?
-  private enum Target { case stage, mode, hide, next, pause, done, write, previous, words }
+  private enum Target { case stage, mode, hide, next, pause, write, previous, words }
   private var piece: ArtPiece { custom ?? ArtPiece.collection[index] }
   private var design: StageDesign { directed ?? StageDesign(pair: ScenePair.all[piece.pair ?? 54]) }
   private var quiet: Bool { still || reduce }
@@ -141,8 +141,9 @@ struct Exhibition: View {
     let narrow = size.width < 620
     return VStack(spacing: 0) {
       HStack {
-        Button("Done", action: leave).tabStyle().frame(minWidth: 50, minHeight: 44).focused(
-          $focus, equals: .done)
+        #if !os(tvOS)
+          Button("Done", action: leave).tabStyle().frame(minWidth: 50, minHeight: 44)
+        #endif
         Spacer()
         Button {
           writing = true
@@ -153,12 +154,7 @@ struct Exhibition: View {
       #if os(tvOS)
         .focusSection()
         .onMoveCommand { direction in
-          switch direction {
-          case .left: focus = .done
-          case .right: focus = .write
-          case .down: focus = focus == .write ? .hide : .mode
-          default: break
-          }
+          if direction == .down { focus = .mode }
         }
       #endif
       Spacer()
@@ -214,7 +210,7 @@ struct Exhibition: View {
           // tvOS already advances between adjacent buttons. Reading the newly
           // focused button and advancing it again can skip an entire control.
           guard direction == .up else { return }
-          focus = focus == .mode || focus == .previous || focus == .pause ? .done : .write
+          focus = .write
         }
       #endif
     }

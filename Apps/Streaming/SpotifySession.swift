@@ -982,10 +982,11 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             // The user starts a track in a different app while the viewer waits.
             try? await Task.sleep(for: .seconds(13))
             guard !Task.isCancelled else { return }
+            let album = previewArguments.contains("--search-proof") ? "Cover Sessions" : "After Rain"
             let report = """
               {"device":{"is_active":true,"is_private_session":false,"type":"Speaker","name":"Kitchen speaker","id":"remote"},
                "item":{"id":"afterRain","name":"After Rain","type":"track","artists":[{"name":"Still Water"}],
-               "album":{"name":"After Rain"},"duration_ms":120000},"currently_playing_type":"track",
+               "album":{"name":"\(album)"},"duration_ms":120000},"currently_playing_type":"track",
                "progress_ms":21000,"is_playing":true}
               """
             for step in 0..<14 {

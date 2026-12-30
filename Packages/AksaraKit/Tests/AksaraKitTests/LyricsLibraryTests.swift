@@ -188,6 +188,94 @@ private func results(_ rows: [[String: Any]]) throws -> Data {
   #expect(result.score == nil && result.text == "Reader fallback")
 }
 
+// Release metadata from the two reported searches. The cue text and clocks
+// are synthetic, and the player lengths exercise the boundaries of lookup.
+@Test(arguments: [243_100_000, 240_000_000] as [Micros])
+func libraryFindsSoundtrackSingle(length: Micros) async throws {
+  let title = "Terlalu Berharap"
+  let single = title + #" (From "Love Knots")"#
+  let song = Recording(title: title, artist: "Rossa", album: "Collection", duration: length)
+  let rows = try results(
+    [
+      ["trackName": single, "albumName": single, "duration": 244],
+      [
+        "trackName": single, "albumName": "Love Knots (Original Soundtrack)", "duration": 244,
+        "syncedLyrics": "[00:00.30]FIRST!\n[00:02.10]Second",
+      ],
+      ["trackName": title, "albumName": title, "duration": 245, "syncedLyrics": "[00:06]Third"],
+      [
+        "trackName": title, "albumName": "Another Journey : The Beginning", "duration": 246,
+        "syncedLyrics": "[00:07]Fourth",
+      ],
+    ].map { $0.merging(["artistName": song.artist]) { _, name in name } })
+  let library = LyricsLibrary { request in
+    request.url?.path == "/api/get" ? .init(status: 404) : .init(status: 200, data: rows)
+  }
+  let options = try await library.alternatives(song, appID: appID)
+  #expect(options.count == 4)
+  let automatic = try await library.lookup(song, appID: appID, credits: song.artist)
+  #expect(automatic.score?.cues == options.first?.result.score?.cues)
+}
+
+@Test(arguments: [false, true])
+func libraryFindsSharedTimingAcrossReleases(reverse: Bool) async throws {
+  let title = "Mencari Cinta Sejati"
+  let song = Recording(
+    title: title, artist: "Cakra Khan", album: "Collection", duration: 220_300_000)
+  let soundtrack = "Rudy Habibie (Original Motion Picture Soundtrack)"
+  let releases: [[String: Any]] = [
+    ["albumName": soundtrack + " - EP", "syncedLyrics": "[00:02]One\n[00:09]Two"],
+    ["albumName": title, "syncedLyrics": "[00:02.08]One!\n[00:09.05]Two"],
+    ["albumName": soundtrack, "syncedLyrics": "[00:02]One\n[00:09]Two"],
+    ["albumName": "3:41", "syncedLyrics": "[00:11]Late\n[00:19]Clock"],
+    ["albumName": "null", "artistName": "Song, Cakra Khan"],
+  ]
+  let entries = releases.enumerated().map { i, row in
+    row.merging(["id": i + 1, "trackName": title, "artistName": song.artist, "duration": 220]) {
+      original, _ in original
+    }
+  }
+  let rows = try results(reverse ? entries.reversed() : entries)
+  let library = LyricsLibrary { request in
+    request.url?.path == "/api/get" ? .init(status: 404) : .init(status: 200, data: rows)
+  }
+  let found = try await library.lookup(song, appID: appID)
+  let first = try #require(found.score?.cues.first)
+  #expect(first.start == 2_080_000)
+}
+
+@Test func libraryMatchesSingleAcousticVersionWithoutDroppingEdition() async throws {
+  let title = "Don't Give Up on Me"
+  let artist = "Amber Leigh Irish"
+  let song = Recording(
+    title: title + " - Acoustic", artist: artist, album: title, duration: 196_120_000)
+  let rows = try results([
+    [
+      "trackName": title + " (Acoustic)", "artistName": artist,
+      "albumName": "Unplugged Acoustic, Vol. 4", "duration": 196,
+    ]
+  ])
+  let library = LyricsLibrary { request in
+    request.url?.path == "/api/get" ? .init(status: 404) : .init(status: 200, data: rows)
+  }
+  let found = try await library.lookup(song, appID: appID)
+  #expect(found.score?.cues.count == 2)
+  let matcher = LyricMatch(song, credits: nil)
+  var row = song
+  for suffix in ["", " - Live", " (Acoustic Remix)", " (Piano Acoustic)", " [Cover]"] {
+    row.title = title + suffix
+    #expect(matcher.rank(row) == nil)
+  }
+  row.title = title + " [Acoustic]"
+  #expect(matcher.rank(row) != nil)
+  row.album = "Live Acoustic"
+  #expect(matcher.rank(row) == nil)
+  let studio = Recording(title: "Live Forever", artist: "Bay", album: "Day", duration: 180_000_000)
+  var concert = studio
+  concert.album = "Live in Paris"
+  #expect(LyricMatch(studio, credits: nil).rank(concert) == nil)
+}
+
 @Test func libraryConflictingClocksStayManual() async throws {
   let rows = try results([["syncedLyrics": "[00:01]Text"], ["syncedLyrics": "[00:03]Text"]])
   let library = LyricsLibrary { request in
@@ -195,6 +283,172 @@ private func results(_ rows: [[String: Any]]) throws -> Data {
   }
   await #expect(throws: Failure.mismatch) { try await library.lookup(file, appID: appID) }
   #expect(try await library.alternatives(file, appID: appID).count == 2)
+}
+
+// The desktop player reports 246.716 s. Sorting on rounded seconds put
+// the 247 s *different song* first. All timing and text here are synthetic.
+@Test(arguments: [false, true])
+func libraryMatchesCoverCollections(reverse: Bool) async throws {
+  let artist = "Boyce Avenue"
+  let source = "Cover Sessions, Vol. 2"
+  let alternate = "Cover Collaborations, Volume 2"
+  #if os(macOS)
+    let song = try #require(
+      DesktopSpotify.recording(
+        id: "spotify:track:example", name: "Heaven", artist: artist, album: source,
+        duration: 246_716))
+  #else
+    let song = Recording(title: "Heaven", artist: artist, album: source, duration: 246_716_000)
+  #endif
+  let entries: [[String: Any]] = [
+    [
+      "id": 1, "trackName": "Locked out of Heaven",
+      "albumName": "New Acoustic Sessions, Vol. 5 - EP", "duration": 247,
+    ],
+    ["id": 2, "albumName": alternate, "duration": 246, "syncedLyrics": "[00:52]Test cue"],
+    ["id": 3, "albumName": "Single", "duration": 248],
+    [
+      "id": 4, "trackName": "Heaven (Bryan Adams)", "albumName": "Acoustic Covers", "duration": 245,
+    ],
+    ["id": 5, "albumName": alternate, "duration": 250],
+    ["id": 6, "albumName": source, "duration": 250],
+    ["id": 7, "albumName": "4:11", "duration": 250],
+  ]
+  let rows = try results(
+    (reverse ? entries.reversed() : entries).map {
+      $0.merging(["artistName": artist, "trackName": song.title]) { original, _ in original }
+    })
+  // The exact endpoint can also return a longer pressing of the right album.
+  let longer = try fixture([
+    "trackName": song.title, "artistName": artist, "albumName": source, "duration": 250,
+  ])
+  let library = LyricsLibrary { request in
+    if request.url?.path == "/api/get" {
+      return reverse ? .init(status: 200, data: longer) : .init(status: 404)
+    }
+    return .init(status: 200, data: rows)
+  }
+  let manual = try await library.alternatives(song, appID: appID, credits: artist)
+  #expect(manual.count == entries.count)
+  #expect(manual.first?.id == 2)
+  let found = try await library.lookup(song, appID: appID, credits: artist)
+  #expect(found.score?.cues.first?.start == 52_000_000)
+  #expect(found.score?.cues == manual.first?.result.score?.cues)
+
+  // The signed-in player can supply the reissued album instead. Simulate a
+  // Connect snapshot and require the same timed result through either route.
+  let report = """
+    {"device":{"is_active":true,"is_private_session":false,"type":"Smartphone"},
+     "item":{"name":"Heaven","type":"track","artists":[{"name":"Boyce Avenue"}],
+             "album":{"name":"\(alternate)"},"duration_ms":246716},
+     "progress_ms":52000,"is_playing":true}
+    """
+  let player = try #require(PlayingTrack(body: Data(report.utf8), sent: 0, received: 0))
+  let signedIn = try await library.lookup(player.song, appID: appID, credits: player.artists)
+  #expect(signedIn.score?.cues == found.score?.cues)
+}
+
+@Test func libraryCoverCollectionsKeepRecordingBoundaries() throws {
+  let song = Recording(
+    title: "Tide", artist: "Pier", album: "Winter Cover Sessions", duration: 192_250_000)
+  let matcher = LyricMatch(song, credits: nil)
+  var candidate = song
+  candidate.album = "Coastal Covers"
+  #expect(matcher.rank(candidate) != nil)
+  #expect(LyricMatch(candidate, credits: nil).rank(song) != nil)
+  candidate.artist = "Another Band"
+  #expect(matcher.rank(candidate) == nil)
+  candidate.artist = song.artist
+  for label in ["High Tide", "Tide (Live)", "Tide - Acoustic", "Tide (feat. Bay)"] {
+    candidate.title = label
+    #expect(matcher.rank(candidate) == nil)
+  }
+  candidate.title = song.title
+  for label in ["Cover Remixes", "Live Covers", "Acoustic Covers", "Piano Sessions", "Studio"] {
+    candidate.album = label
+    #expect(matcher.rank(candidate) == nil)
+  }
+}
+
+@Test func libraryPrefersMatchingAlbumThenConfirmedWordTiming() async throws {
+  let words = """
+    version: "1.0"
+    lines:
+      - text: "First"
+        start_ms: 250
+        words:
+          - text: "First"
+            start_ms: 250
+    """
+  let rows = try results([
+    ["albumName": "CD - EP", "syncedLyrics": "[00:04]Alternate"],
+    ["syncedLyrics": "[00:00.25]First."],
+    ["hasWordSync": true, "lyricsfile": words],
+    ["syncedLyrics": "[00:09.00]Unrelated"],
+  ])
+  let library = LyricsLibrary { request in
+    request.url?.path == "/api/get" ? .init(status: 404) : .init(status: 200, data: rows)
+  }
+  let result = try await library.lookup(file, appID: appID)
+  #expect(result.score?.cues.first?.spans.count == 1)
+}
+
+@Test func libraryLongerReleaseNeedsMatchingClocks() async throws {
+  var song = file
+  song.duration = 180_000_000
+  let entry: [String: Any] = ["id": 123, "duration": 184]
+  for other: [String: Any] in [
+    ["id": 123, "duration": 184],  // Same LRCLIB record twice
+    ["duration": 184, "trackName": file.title + " (Live)"],
+    ["duration": 184, "artistName": "Different"],
+    ["duration": 184, "syncedLyrics": "[00:10]First\n[00:13]Second"],
+    ["duration": 184, "syncedLyrics": "[00:00.25]First"],
+    ["duration": 176], ["duration": 186],
+  ] {
+    let rows = try results([entry, other])
+    let library = LyricsLibrary { request in
+      request.url?.path == "/api/get" ? .init(status: 404) : .init(status: 200, data: rows)
+    }
+    await #expect(throws: Failure.mismatch) { try await library.lookup(song, appID: appID) }
+  }
+}
+
+@Test func libraryCreditSearchRetriesAndKeepsDifferentRecordingsSeparate() async throws {
+  let name = #"Night Ferry - From “North Harbour”"#
+  let song = Recording(title: name, artist: "Bay", album: "Crossings", duration: 181_000_000)
+  var candidate = song
+  let matcher = LyricMatch(song, credits: nil)
+  #expect(matcher.queries.map(\.title) == [name, "Night Ferry"])
+  candidate.title = #"Night Ferry (From "North Harbour")"#
+  #expect(matcher.rank(candidate) != nil)
+  for title in [
+    #"Night Ferry (From "South Harbour")"#, "Night Ferry (Acoustic)", "Night Ferry (Live)",
+    "Night Ferry (From Home)", "Night Ferry - Radio Edit", "Night Ferry (feat. Guest)",
+    #"Night Ferry (Remix) (From "North Harbour")"#,
+  ] {
+    candidate.title = title
+    #expect(matcher.rank(candidate) == nil)
+  }
+  let row: [String: Any] = [
+    "trackName": name, "artistName": song.artist, "duration": 181, "albumName": "Collection",
+  ]
+  let different = row.merging(["syncedLyrics": "[00:19]Late"]) { _, new in new }
+  let ambiguous = try results([row, different])
+  let original = try results([
+    [
+      "trackName": "Night Ferry", "artistName": song.artist, "duration": 181,
+      "albumName": song.album + " - Single", "syncedLyrics": "[00:02]Original",
+    ],
+    ["trackName": "Night Ferry", "artistName": song.artist, "duration": 181],
+  ])
+  let library = LyricsLibrary { request in
+    let url = try #require(request.url)
+    if url.path == "/api/get" { return .init(status: 404) }
+    let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+    let short = fields?.contains(.init(name: "track_name", value: "Night Ferry")) == true
+    return .init(status: 200, data: short ? original : ambiguous)
+  }
+  #expect(try await library.lookup(song, appID: appID).text == "Original")
 }
 
 @Test func libraryNoSearchForExactInstrumentalOrDeniedRequests() async throws {

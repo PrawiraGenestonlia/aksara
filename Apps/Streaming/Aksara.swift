@@ -31,6 +31,11 @@ import SwiftUI
   }
   @State private var session = ListeningSession.application()
   @State private var navigation = Navigation()
+  #if os(tvOS)
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(TVAwakeTime.key) private var awakeTime = TVAwakeTime.standard
+    @State private var tvDisplay = TVDisplaySession()
+  #endif
   #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     private func route(_ destination: Navigation.Destination) {
@@ -54,7 +59,7 @@ import SwiftUI
       }.windowStyle(.hiddenTitleBar).defaultSize(width: 1240, height: 780)
         .commands {
           CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { route(.settings) }.keyboardShortcut(",", modifiers: .command)
+            Button("Advanced Settings…") { route(.settings) }.keyboardShortcut(",", modifiers: .command)
           }
           CommandMenu("Listening") {
             Button(session.isApple ? "Show Lyrics" : "Open Live Gallery") {
@@ -77,6 +82,25 @@ import SwiftUI
           .onOpenURL { session.spotify.receive($0) }
       }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize).windowLevel(.floating)
         .defaultLaunchBehavior(.suppressed)
+    #elseif os(tvOS)
+      WindowGroup {
+        StreamHome(session: session, navigation: navigation)
+          #if DEBUG && targetEnvironment(simulator)
+            .overlay {
+              if CommandLine.arguments.contains("--idle-audit") {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                  Color.clear.frame(width: 1, height: 1).accessibilityElement(children: .ignore)
+                    .accessibilityLabel(
+                      UIApplication.shared.isIdleTimerDisabled ? "Idle disabled" : "Idle restored")
+                    .accessibilityValue(awakeTime.title)
+                }
+              }
+            }
+          #endif
+      }
+      .onChange(of: phase == .active ? awakeTime : .system, initial: true) { _, policy in
+        tvDisplay.apply(policy)
+      }
     #else
       WindowGroup { StreamHome(session: session, navigation: navigation) }
     #endif
@@ -313,21 +337,37 @@ struct StreamHome: View {
     .preferredColorScheme(.dark).foregroundStyle(ink).tint(ink)
     #if os(macOS)
       .environment(galleryControls)
-      .background(
-        PlayerWindowKeys(
-          gallery: galleryControls,
-          escape: { window in
-            if !options && !immersive && !browsing && window.styleMask.contains(.fullScreen) {
-              window.toggleFullScreen(nil)
-            } else if galleryControls.resting {
-              galleryControls.reveal()
-            } else {
-              navigation.destination = .back
-            }
-          }, tab: { galleryControls.keyboard() }, togglePlayback: playShortcut)
-      )
+      .background(windowKeys)
     #endif
   }
+
+  #if os(macOS)
+    private var windowKeys: some View {
+      PlayerWindowKeys(
+        gallery: galleryControls,
+        escape: { window in
+          if !options && !immersive && !browsing && window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+          } else if galleryControls.resting {
+            galleryControls.reveal()
+          } else {
+            navigation.destination = .back
+          }
+        }, tab: { galleryControls.keyboard() }, togglePlayback: playShortcut)
+        .onChange(of: browsing || !session.connected) { _, leftPlayer in
+          if leftPlayer { galleryControls.restoreWindow() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
+          guard let host = note.object as? NSWindow, host === galleryControls.window else { return }
+          if browsing || !session.connected { galleryControls.restoreWindow() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
+          guard let host = note.object as? NSWindow, host === galleryControls.window else { return }
+          galleryControls.leftFullScreen()
+          immersive = false
+        }
+    }
+  #endif
 
   private var waitingRoom: some View {
     ZStack {
@@ -341,8 +381,7 @@ struct StreamHome: View {
       .onTapGesture { immersive = false }
       .accessibilityElement(children: .ignore)
       .task {
-        // A brief handoff can leave the stage empty. An ended session must
-        // give the shelf and the system idle timer back to the listener.
+        // A brief handoff can leave the stage empty. Return to the shelf if it ends.
         do { try await Task.sleep(for: .seconds(4)) } catch { return }
         if session.sequence.snapshot == nil && !Task.isCancelled {
           awaitingStart = true
@@ -441,12 +480,14 @@ struct StreamHome: View {
         .modifier(OutputLifecycle(playback: session))
       #endif
       .task { await LetterView.prepare() }
-      .modifier(
-        PerformanceDisplay(
-          playing: exhibition || session.sequence.snapshot?.playing == true,
-          immersive: exhibition || (immersive && !browsing && session.connected),
-          showingPlayer: !browsing && session.sequence.snapshot != nil)
-      )
+      #if !os(tvOS)
+        .modifier(
+          PerformanceDisplay(
+            playing: exhibition || session.sequence.snapshot?.playing == true,
+            immersive: exhibition || (immersive && !browsing && session.connected),
+            showingPlayer: !browsing && session.sequence.snapshot != nil)
+        )
+      #endif
       .task(id: session.connected && session.checking) {
         // A slow status request must not block browsing.
         showShelfWhileChecking = false
@@ -630,6 +671,24 @@ struct Connection: View {
 
 #endif
 
+/// Native tvOS buttons can inherit the gallery's pale tint even when their
+/// focused background turns white. Read focus inside the label, not the form.
+private struct SettingsLabel<Content: View>: View {
+  var destructive = false
+  @ViewBuilder var content: Content
+  #if os(tvOS)
+    @Environment(\.isFocused) private var focused
+  #endif
+
+  var body: some View {
+    #if os(tvOS)
+      content.foregroundStyle(focused ? paper : destructive ? .red : ink)
+    #else
+      content
+    #endif
+  }
+}
+
 struct Preferences: View {
   @State private var info = false
   let session: ListeningSession
@@ -639,8 +698,9 @@ struct Preferences: View {
   @AppStorage("larger") private var larger = false
   @AppStorage("automaticDirection") private var automatic = true
   @AppStorage("keepControls") private var keepControls = false
-  @State private var error: String?
-  @State private var refreshing = false
+  #if os(tvOS)
+    @AppStorage(TVAwakeTime.key) private var awakeTime = TVAwakeTime.standard
+  #endif
   @State private var confirming = false
   var body: some View {
     NavigationStack {
@@ -686,9 +746,22 @@ struct Preferences: View {
             "When lyrics are on, Aksara sends the song title, artist, album and length to LRCLIB. Art is chosen on this device."
           )
         }
+        #if os(tvOS)
+          Section {
+            Picker("Keep TV awake", selection: $awakeTime) {
+              ForEach(TVAwakeTime.allCases, id: \.self) { option in
+                Text(option.title).tag(option)
+              }
+            }
+          } footer: {
+            Text("Using the remote restarts the timer. When it ends, your Apple TV sleep settings take over.")
+          }
+        #endif
         #if os(macOS)
-          if !session.isApple && !spotify.connected {
-            Section("Spotify") { GallerySignIn(spotify: spotify) }
+          if !session.isApple && (!spotify.connected || spotify.readingDesktop) {
+            Section("Spotify") {
+              GallerySignIn(spotify: spotify, leave: spotify.stopReadingDesktop)
+            }
           }
         #endif
         if !session.isApple && spotify.connected && !spotify.readingDesktop {
@@ -705,39 +778,13 @@ struct Preferences: View {
             if !spotify.hasLibrary || !spotify.canControl { Connection(spotify: spotify) }
             if let track = spotify.track { OutputLabel(track: track) }
             NavigationLink {
-              Form {
-                Section {
-                  Button {
-                    spotify.choose("")
-                  } label: {
-                    Label(
-                      "Automatic",
-                      systemImage: spotify.pinned.isEmpty ? "checkmark.circle.fill" : "circle")
-                  }
-                  ForEach(spotify.devices) { device in
-                    Button {
-                      spotify.choose(device.id ?? "")
-                    } label: {
-                      Label(
-                        device.name,
-                        systemImage: device.id == spotify.pinned
-                          ? "checkmark.circle.fill" : "circle")
-                    }
-                  }
-                  Button(refreshing ? "Looking…" : "Refresh devices") { Task { await discover() } }
-                    .disabled(refreshing)
-                  if let error { Text(error).font(.footnote) }
-                } footer: {
-                  Text("When music is already playing, lyrics follow it on any speaker.")
-                }
-              }.formStyle(.grouped).navigationTitle("Start music on").task { await discover() }
-                #if os(macOS)
-                  .toolbar { Button("Done") { dismiss() } }
-                #endif
+              PlaybackDevices(spotify: spotify)
             } label: {
-              Text("Start music on")
+              SettingsLabel { Text("Start music on") }
             }
-            Button("Disconnect Spotify", role: .destructive) { confirming = true }
+            Button(role: .destructive) { confirming = true } label: {
+              SettingsLabel(destructive: true) { Text("Disconnect Spotify") }
+            }
               .confirmationDialog(
                 "Disconnect Spotify on this device?", isPresented: $confirming,
                 titleVisibility: .visible
@@ -751,12 +798,11 @@ struct Preferences: View {
           }
         }
         Section {
-          Button("Privacy & credits") { info = true }
+          Button { info = true } label: {
+            SettingsLabel { Text("Privacy & credits") }
+          }
         }
-        #if os(tvOS)
-          Button("Done") { dismiss() }
-        #endif
-      }.formStyle(.grouped).navigationTitle("Aksara")
+      }.formStyle(.grouped).navigationTitle("Advanced Settings")
         .sheet(isPresented: $info) { ArtInformation() }
         #if !os(tvOS)
           .toolbar { Button("Done") { dismiss() } }
@@ -764,13 +810,66 @@ struct Preferences: View {
     }
     #if os(macOS)
       .frame(width: 510, height: 530)
+    #elseif os(tvOS)
+      .foregroundStyle(.primary).tint(nil)
+      .frame(idealWidth: 850, idealHeight: 790)
+      .presentationSizing(.fitted)
     #endif
     .preferredColorScheme(.dark)
   }
+}
+
+// Both entry points edit the same preference for starting a new selection.
+// Opening this screen never moves playback away from the current speaker.
+struct PlaybackDevices: View {
+  let spotify: SpotifySession
+  var standalone = false
+  @Environment(\.dismiss) private var dismiss
+  @State private var error: String?
+  @State private var refreshing = false
+
+  var body: some View {
+    Form {
+      if let track = spotify.track {
+        Section("Playing on") { OutputLabel(track: track, concise: true) }
+      }
+      Section {
+        Button {
+          spotify.choose("")
+        } label: {
+          SettingsLabel {
+            Label("Automatic", systemImage: spotify.pinned.isEmpty ? "checkmark.circle.fill" : "circle")
+          }
+        }
+        ForEach(spotify.devices) { device in
+          Button {
+            spotify.choose(device.id ?? "")
+          } label: {
+            SettingsLabel {
+              Label(device.name, systemImage: device.id == spotify.pinned ? "checkmark.circle.fill" : "circle")
+            }
+          }
+        }
+        Button { Task { await discover() } } label: {
+          SettingsLabel { Text(refreshing ? "Looking…" : "Refresh devices") }
+        }.disabled(refreshing)
+        if let error { Text(error).font(.footnote) }
+      } header: {
+        Text("Start music on")
+      } footer: {
+        Text("When music is already playing, lyrics follow it on any speaker.")
+      }
+    }.formStyle(.grouped).navigationTitle("Playback devices").task { await discover() }
+      #if os(tvOS)
+        .foregroundStyle(.primary).tint(nil)
+      #else
+        .toolbar {
+          if standalone { Button("Done") { dismiss() } }
+        }
+      #endif
+  }
+
   private func discover() async {
-    #if DEBUG && (targetEnvironment(simulator) || REHEARSAL)
-      if spotify.proof { return }
-    #endif
     guard !refreshing else { return }
     refreshing = true
     defer { refreshing = false }

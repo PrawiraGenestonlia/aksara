@@ -110,10 +110,14 @@ final class RemoteTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["--proof", "--welcome", "--idle-audit"]
     app.launch()
+    let awake = app.descendants(matching: .any)["Idle disabled"].firstMatch
+    XCTAssertTrue(awake.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertEqual(awake.value as? String, "4 hours")
     move(app, to: "Enter exhibition", dir: .down)
     capture("Welcome")
     remote.press(.select)
-    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(app.buttons["Write a line"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(app.buttons["Done"].exists)
     let stage = app.descendants(matching: .any)["kinetic-ink"].firstMatch
     XCTAssertTrue(stage.waitForExistence(timeout: 5), app.debugDescription)
     XCTAssertTrue(app.descendants(matching: .any)["Idle disabled"].firstMatch.waitForExistence(timeout: 5))
@@ -141,12 +145,157 @@ final class RemoteTests: XCTestCase {
       XCTAssertTrue(app.buttons[item].wait(for: \.hasFocus, toEqual: true, timeout: 3), item)
     }
     remote.press(.select)
-    XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 3))
+    XCTAssertTrue(app.buttons["Write a line"].waitForNonExistence(timeout: 3))
     remote.press(.select)
-    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Write a line"].waitForExistence(timeout: 5))
     remote.press(.menu)
     XCTAssertTrue(app.buttons["Open Live Gallery"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.descendants(matching: .any)["Idle restored"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(awake.waitForExistence(timeout: 5))
+  }
+
+  func testAwakeTimerAndRemoteRenewal() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "--proof", "--preview-library", "--idle", "--idle-audit", "--short-idle-test",
+      "-tvAwakeHours", "4",
+    ]
+    app.launch()
+    let awake = app.descendants(matching: .any)["Idle disabled"].firstMatch
+    let restored = app.descendants(matching: .any)["Idle restored"].firstMatch
+    XCTAssertTrue(awake.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(app.buttons["Choose speaker"].waitForExistence(timeout: 4))
+    XCTAssertTrue(restored.waitForExistence(timeout: 12), app.debugDescription)
+    XCTAssertEqual(app.state, .runningForeground)
+    remote.press(.down)
+    XCTAssertTrue(awake.waitForExistence(timeout: 4), app.debugDescription)
+    XCTAssertTrue(restored.waitForExistence(timeout: 12))
+    remote.press(.home)
+    XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6)
+      || app.state == .runningBackgroundSuspended)
+    app.activate()
+    XCTAssertTrue(awake.waitForExistence(timeout: 5))
+  }
+
+  private func openWakePicker(_ app: XCUIApplication) {
+    move(app, to: "More", dir: .up)
+    remote.press(.select)
+    XCTAssertFalse(app.buttons["Done"].exists)
+    move(app, to: "Advanced Settings", dir: .down)
+    remote.press(.select)
+    let awake = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'Keep TV awake'")).firstMatch
+    XCTAssertTrue(awake.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertFalse(app.buttons["Done"].exists)
+    capture("SettingsTop")
+    for _ in 0..<7 where !awake.hasFocus { remote.press(.down) }
+    XCTAssertTrue(awake.hasFocus, app.debugDescription)
+    capture("TVSettings")
+    remote.press(.select)
+    let unlimited = app.descendants(matching: .any)["While open"].firstMatch
+    XCTAssertTrue(unlimited.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(app.buttons["Done"].exists)
+    capture("AwakeOptions")
+  }
+
+  func testBackFromSettings() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--proof", "--controls", "--initial-gallery"]
+    app.launch()
+    openWakePicker(app)
+    let unlimited = app.descendants(matching: .any)["While open"].firstMatch
+    let awake = app.cells["Keep TV awake"]
+    remote.press(.menu)
+    XCTAssertTrue(unlimited.waitForNonExistence(timeout: 4))
+    XCTAssertTrue(awake.waitForExistence(timeout: 4))
+    remote.press(.menu)
+    XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(awake.exists)
+  }
+
+  func testBackFromPlaybackDevices() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--proof", "--controls", "--initial-gallery", "--preview-library"]
+    app.launch()
+    move(app, to: "Live Gallery", dir: .right)
+    remote.press(.select)
+    move(app, to: "More", dir: .up)
+    remote.press(.select)
+    move(app, to: "Playing on", dir: .down)
+    remote.press(.select)
+    let refresh = app.descendants(matching: .any)["Refresh devices"].firstMatch
+    XCTAssertTrue(refresh.waitForExistence(timeout: 7), app.debugDescription)
+    XCTAssertFalse(app.buttons["Done"].exists)
+    capture("PlaybackDevices")
+    remote.press(.down)
+    capture("SpeakerFocus")
+    for _ in 0..<4 where !refresh.hasFocus { remote.press(.down) }
+    XCTAssertTrue(refresh.hasFocus)
+    capture("RefreshFocus")
+    remote.press(.menu)
+    XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(refresh.exists)
+  }
+
+  func testBackFromOtherVersions() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--proof", "--controls", "--initial-gallery"]
+    app.launch()
+    move(app, to: "More", dir: .up)
+    remote.press(.select)
+    move(app, to: "Lyrics", dir: .down)
+    remote.press(.left)
+    move(app, to: "Choose another recording…", dir: .down)
+    remote.press(.select)
+    XCTAssertTrue(app.staticTexts["Other versions"].waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertFalse(app.buttons["Done"].exists)
+    remote.press(.menu)
+    XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(app.staticTexts["Other versions"].exists)
+  }
+
+  func testAwakeSettingsOverride() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--proof", "--welcome", "--idle-audit", "-tvAwakeHours", "0"]
+    app.launch()
+    let restored = app.descendants(matching: .any)["Idle restored"].firstMatch
+    XCTAssertTrue(restored.waitForExistence(timeout: 6))
+    XCTAssertEqual(restored.value as? String, "System default")
+    remote.press(.down)
+    XCTAssertTrue(restored.exists)
+    // Change the stored setting on the same running scene, just as a listener would.
+    app.launchArguments = [
+      "--proof", "--controls", "--initial-gallery", "--idle-audit", "--short-idle-test",
+    ]
+    app.launch()
+    func choose(_ label: String) {
+      openWakePicker(app)
+      let choice = app.cells[label]
+      XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
+      let direction: XCUIRemote.Button = app.cells["While open"].hasFocus ? .up : .down
+      for _ in 0..<6 where !choice.hasFocus { remote.press(direction) }
+      XCTAssertTrue(choice.hasFocus, app.debugDescription)
+      // tvOS pops the picker on a change. Use Back for an existing preference.
+      remote.press(choice.buttons.firstMatch.isSelected ? .menu : .select)
+      XCTAssertTrue(app.cells["Keep TV awake"].waitForExistence(timeout: 5), app.debugDescription)
+      remote.press(.menu)
+      XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+    choose("While open")
+    let awake = app.descendants(matching: .any)["Idle disabled"].firstMatch
+    XCTAssertTrue(awake.waitForExistence(timeout: 6))
+    XCTAssertEqual(awake.value as? String, "While open")
+    XCTAssertFalse(restored.waitForExistence(timeout: 10))
+    XCTAssertTrue(awake.exists)
+    choose("4 hours")
+    XCTAssertTrue(awake.waitForExistence(timeout: 4))
+    XCTAssertEqual(awake.value as? String, "4 hours")
+    XCTAssertTrue(restored.waitForExistence(timeout: 12))
+    XCTAssertEqual(app.state, .runningForeground)
   }
 
   func testImmersiveRoundTrip() {
@@ -154,7 +303,7 @@ final class RemoteTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["--proof", "--initial-gallery"]
     app.launch()
-    let expand = app.buttons["Hide controls"]
+    let expand = app.buttons["More"]
     let clean = app.descendants(matching: .any)["kinetic-ink"].firstMatch
     XCTAssertTrue(clean.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertFalse(expand.exists)
@@ -162,7 +311,7 @@ final class RemoteTests: XCTestCase {
     capture("OpensOnArt")
     remote.press(.select)
     XCTAssertTrue(expand.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.descendants(matching: .any)["Playing on Kitchen speaker"].firstMatch.exists, app.debugDescription)
+    XCTAssertFalse(app.descendants(matching: .any)["Playing on Kitchen speaker"].firstMatch.exists)
     XCTAssertFalse(app.staticTexts["Aksara"].exists)
     XCTAssertTrue(
       app.descendants(matching: .any)["kinetic-ink"].waitForExistence(timeout: 4),
@@ -176,13 +325,28 @@ final class RemoteTests: XCTestCase {
     XCTAssertTrue(expand.hasFocus, app.debugDescription)
     capture("Expand")
     remote.press(.select)
+    XCTAssertTrue(app.buttons["Focus"].wait(for: \.hasFocus, toEqual: true, timeout: 4))
+    XCTAssertEqual(app.buttons["Playing on"].value as? String, "Kitchen speaker")
+    XCTAssertTrue(app.buttons["Go to playlists"].exists)
+    capture("PlayerMenu")
+    remote.press(.select)
     XCTAssertTrue(expand.waitForNonExistence(timeout: 3))
     XCTAssertEqual(app.buttons.count, 0)
     XCTAssertFalse(app.descendants(matching: .any)["Playing on Kitchen speaker"].firstMatch.exists)
     capture("Performance")
     remote.press(.select)
     XCTAssertTrue(expand.waitForExistence(timeout: 4))
-    XCTAssertTrue(expand.hasFocus)
+    remote.press(.select)
+    XCTAssertTrue(expand.waitForNonExistence(timeout: 4))
+    XCTAssertFalse(app.buttons["Focus"].exists)
+    XCTAssertEqual(app.buttons.count, 0)
+    remote.press(.select)
+    move(app, to: "More", dir: .up)
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Focus"].wait(for: \.hasFocus, toEqual: true, timeout: 4))
+    XCTAssertEqual(app.buttons["Playing on"].value as? String, "Kitchen speaker")
+    XCTAssertTrue(app.buttons["Go to playlists"].exists)
+    capture("PlayerMenu")
     remote.press(.select)
     XCTAssertTrue(expand.waitForNonExistence(timeout: 3))
     remote.press(.menu)
@@ -228,8 +392,9 @@ final class RemoteTests: XCTestCase {
     capture("Awake")
     remote.press(.menu)
     XCTAssertTrue(
-      app.descendants(matching: .any)["Idle restored"].firstMatch.waitForExistence(timeout: 5),
+      app.descendants(matching: .any)["Idle disabled"].firstMatch.waitForExistence(timeout: 5),
       app.debugDescription)
+    XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 5))
   }
 
   func testHandoffDuringPerformance() async throws {
@@ -245,17 +410,23 @@ final class RemoteTests: XCTestCase {
     XCTAssertEqual(app.buttons.count, 0)
     capture("Handoff")
     remote.press(.select)
-    XCTAssertTrue(app.buttons["Hide controls"].waitForExistence(timeout: 4))
-    XCTAssertTrue(newOutput.exists)
+    move(app, to: "More", dir: .up)
+    XCTAssertFalse(newOutput.exists)
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Playing on"].waitForExistence(timeout: 4))
+    XCTAssertEqual(app.buttons["Playing on"].value as? String, "Terrace")
   }
 
   private func chooseMode(_ app: XCUIApplication, from old: String, to next: String) {
-    move(app, to: "More", dir: .right)
+    move(app, to: "More", dir: .up)
     remote.press(.select)
     let mode = app.buttons["Mode"]
+    move(app, to: "Mode", dir: .down)
     XCTAssertTrue(mode.wait(for: \.hasFocus, toEqual: true, timeout: 4), app.debugDescription)
     XCTAssertEqual(mode.value as? String, old)
-    remote.press(.select)
+    XCTAssertTrue(app.buttons[old].waitForExistence(timeout: 3), app.debugDescription)
+    XCTAssertTrue(mode.hasFocus)
+    remote.press(.left)
     XCTAssertTrue(app.buttons[old].wait(for: \.hasFocus, toEqual: true, timeout: 4), app.debugDescription)
     XCTAssertTrue(app.buttons[old].isSelected)
     let order = ["World", "Midnight", "Gallery"]
@@ -287,21 +458,26 @@ final class RemoteTests: XCTestCase {
     XCTAssertFalse(app.buttons["Lyrics"].exists)
     remote.press(.select)
     move(app, to: "Lyrics", dir: .down)
-    remote.press(.select)
+    XCTAssertTrue(app.buttons["Sing along"].waitForExistence(timeout: 4), app.debugDescription)
+    XCTAssertTrue(app.buttons["Lyrics"].hasFocus)
+    capture("LyricsPreview")
+    remote.press(.left)
     XCTAssertTrue(app.buttons["Sing along"].wait(for: \.hasFocus, toEqual: true, timeout: 4), app.debugDescription)
     capture("LyricTools")
     remote.press(.select)
     XCTAssertTrue(app.buttons["More"].wait(for: \.hasFocus, toEqual: true, timeout: 4), app.debugDescription)
     capture("Lyrics")
-    move(app, to: "Hide controls", dir: .up)
+    move(app, to: "More", dir: .up)
     remote.press(.select)
-    XCTAssertTrue(app.buttons["Hide controls"].waitForNonExistence(timeout: 4))
+    move(app, to: "Focus", dir: .up)
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["More"].waitForNonExistence(timeout: 4))
     capture("Sing")
     remote.press(.menu)
-    move(app, to: "More", dir: .down)
+    move(app, to: "More", dir: .up)
     chooseMode(app, from: "Gallery", to: "Gallery")
     remote.press(.select)
-    move(app, to: "Mode", dir: .up)
+    move(app, to: "Mode", dir: .down)
     XCTAssertNotEqual(app.buttons["Lyrics"].value as? String, "Reading")
   }
 
@@ -310,16 +486,16 @@ final class RemoteTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["--proof", "--tour", "--initial-gallery", "--controls"]
     app.launch()
-    move(app, to: "More", dir: .right)
+    move(app, to: "More", dir: .up)
     remote.press(.select)
     move(app, to: "Lyrics", dir: .down)
     let lyrics = app.buttons["Lyrics"]
     XCTAssertTrue(lyrics.wait(for: \.hasFocus, toEqual: true, timeout: 4), app.debugDescription)
     capture("Options")
-    XCTAssertFalse(app.buttons["Earlier"].exists)
+    XCTAssertTrue(app.buttons["Earlier"].waitForExistence(timeout: 3))
     remote.press(.select)
     XCTAssertTrue(app.buttons["Choose another recording…"].waitForExistence(timeout: 4), app.debugDescription)
-    XCTAssertFalse(app.buttons["Shuffle"].exists)
+    XCTAssertTrue(app.buttons["Shuffle"].exists)
     remote.press(.down)
     move(app, to: "Later", dir: .right)
     remote.press(.select)
@@ -358,21 +534,25 @@ final class RemoteTests: XCTestCase {
     remote.press(.down)
     move(app, to: "Terrace", dir: .down)
     remote.press(.select)
-    XCTAssertTrue(
-      app.descendants(matching: .any)["Playing on Terrace"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
-    XCTAssertTrue(app.buttons["Playlists"].exists)
+    XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 8), app.debugDescription)
+    move(app, to: "More", dir: .up)
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Playing on"].waitForExistence(timeout: 4))
+    XCTAssertEqual(app.buttons["Playing on"].value as? String, "Terrace")
+    remote.press(.menu)
+    move(app, to: "Pause", dir: .down)
     move(app, to: "Next", dir: .right)
     remote.press(.select)
-    let current = app.buttons["Playlists"]
+    let current = app.descendants(matching: .any)["track-clock"].firstMatch
     XCTAssertTrue(current.wait(for: \.exists, toEqual: true, timeout: 4))
     try await Task.sleep(for: .milliseconds(1150))
-    XCTAssertTrue((current.value as? String)?.contains("Cerulean") == true, app.debugDescription)
-    XCTAssertTrue(app.descendants(matching: .any)["Playing on Terrace"].firstMatch.exists)
+    XCTAssertTrue(current.label.contains("Cerulean") == true, app.debugDescription)
+    XCTAssertFalse(app.descendants(matching: .any)["Playing on Terrace"].firstMatch.exists)
     capture("Next")
     move(app, to: "Previous", dir: .left)
     remote.press(.select)
     try await Task.sleep(for: .milliseconds(1300))
-    XCTAssertTrue((current.value as? String)?.contains("After Rain") == true, app.debugDescription)
+    XCTAssertTrue(current.label.contains("After Rain") == true, app.debugDescription)
     capture("Previous")
   }
 
@@ -398,13 +578,13 @@ final class RemoteTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["--proof", "--controls", "--double-skip", "--initial-gallery"]
     app.launch()
-    let heading = app.buttons["Playlists"]
+    let heading = app.descendants(matching: .any)["track-clock"].firstMatch
     XCTAssertTrue(heading.waitForExistence(timeout: 7), app.debugDescription)
     let reached = XCTNSPredicateExpectation(
-      predicate: NSPredicate(format: "value CONTAINS %@", "North Shore"), object: heading)
+      predicate: NSPredicate(format: "label CONTAINS %@", "North Shore"), object: heading)
     await fulfillment(of: [reached], timeout: 7)
     try await Task.sleep(for: .milliseconds(540))
-    XCTAssertTrue((heading.value as? String)?.contains("North Shore") == true, app.debugDescription)
+    XCTAssertTrue(heading.label.contains("North Shore") == true, app.debugDescription)
     capture("TwoSkips")
   }
 

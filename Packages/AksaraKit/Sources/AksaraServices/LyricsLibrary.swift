@@ -118,7 +118,13 @@ public actor LyricsLibrary {
       for query in matcher.queries {
         let rows = try await search(query, using: request)
         try Task.checkCancellation()
-        if let found = try Self.bestTimed(rows, for: song, matcher: matcher) { return found }
+        do {
+          if let found = try Self.bestTimed(rows, for: song, matcher: matcher) { return found }
+        } catch Failure.mismatch {
+          // A query without a guest or film credit can find the original
+          // single even when the first search only returned conflicting edits.
+          miss = .mismatch
+        }
       }
     } catch {
       try Task.checkCancellation()
@@ -129,32 +135,120 @@ public actor LyricsLibrary {
     throw miss
   }
 
-  private static func bestTimed(_ rows: [Record], for song: Recording, matcher: LyricMatch) throws
-    -> Result?
+  /// Keep manual-only options available, behind plausible recordings. Sort
+  /// with the player's actual duration. Rounding is only for the UI.
+  private static func ranked(_ rows: [Record], for song: Recording, matcher: LyricMatch)
+    -> [(row: Record, rank: LyricMatch.Rank?)]
   {
-    let candidates = rows.compactMap { row -> (Record, LyricMatch.Rank)? in
+    let candidates = rows.map { row in
       let item = Recording(
         title: row.trackName, artist: row.artistName, album: row.albumName ?? "",
         duration: Micros((row.duration * 1e6).rounded()))
-      guard let rank = matcher.rank(item) else { return nil }
-      return (row, rank)
-    }.sorted { $0.1 > $1.1 }
-    // Decode only plausible clocks, in order. If the strongest two versions
-    // disagree with identical evidence, leave the decision in Find lyrics.
-    var best: (rank: LyricMatch.Rank, result: Result)?
-    for (row, rank) in candidates {
-      try Task.checkCancellation()
-      if let best, best.rank != rank { return best.result }
-      guard let result = try? decode(row, duration: song.duration), let timing = result.score else {
-        continue
-      }
-      if let best {
-        if best.result.score?.cues != timing.cues { throw Failure.mismatch }
-      } else {
-        best = (rank, result)
-      }
+      return (row: row, rank: matcher.rank(item), distance: abs(item.duration - song.duration))
     }
-    return best?.result
+    return candidates.sorted { a, b in
+      switch (a.rank, b.rank) {
+      case (.some(let lhs), .some(let rhs)) where lhs != rhs: return lhs > rhs
+      case (.some, .none): return true
+      case (.none, .some): return false
+      default: return a.distance < b.distance
+      }
+    }.map { ($0.row, $0.rank) }
+  }
+
+  private static func bestTimed(_ rows: [Record], for song: Recording, matcher: LyricMatch) throws
+    -> Result?
+  {
+    // Finish the strongest group before deciding. The first two rows may
+    // disagree even when several other releases share the same timing.
+    var matches = [TimedMatch]()
+    for (row, rank) in ranked(rows, for: song, matcher: matcher) {
+      guard let rank else { break }
+      try Task.checkCancellation()
+      if let best = matches.first, !best.rank.needsConfirmation && best.rank != rank { break }
+      guard let id = row.id, let result = try? decode(row, duration: song.duration),
+        let timing = result.score
+      else { continue }
+      matches.append(
+        TimedMatch(
+          id: id, rank: rank, result: result, cues: timing.cues,
+          duration: Micros((row.duration * 1e6).rounded()),
+          single: LyricMatch.albumKey(row.albumName ?? "") == LyricMatch.albumKey(row.trackName)))
+    }
+    guard let best = matches.first else { return nil }
+    if matches.count == 1 {
+      guard !best.rank.needsConfirmation else { throw Failure.mismatch }
+      return best.result
+    }
+    return try TimedMatch.choose(matches)
+  }
+
+  private struct TimedMatch {
+    let id: Int
+    let rank: LyricMatch.Rank
+    let result: Result
+    let cues: [Cue]
+    let duration: Micros
+    let single: Bool
+
+    // Compare line starts, not rendered cues. Typographic edits, additional
+    // word marks and small timestamp corrections don't make a new recording.
+    func agrees(with other: Self) -> Bool {
+      guard abs(duration - other.duration) <= Recording.durationTolerance else { return false }
+      let required = (max(cues.count, other.cues.count) * 4 + 4) / 5
+      var i = 0
+      var j = 0
+      var shared = 0
+      while i < cues.count && j < other.cues.count {
+        let delta = cues[i].start - other.cues[j].start
+        if abs(delta) <= 350_000 && cues[i].motif == other.cues[j].motif {
+          shared += 1
+          i += 1
+          j += 1
+        } else if delta < 0 {
+          i += 1
+        } else {
+          j += 1
+        }
+      }
+      return shared >= required && (!rank.needsConfirmation || shared >= 2)
+    }
+
+    static func choose(_ matches: [Self]) throws -> Result {
+      var support = matches.indices.map { Set([$0]) }
+      for i in matches.indices {
+        try Task.checkCancellation()
+        for j in 0..<i where matches[i].agrees(with: matches[j]) {
+          support[i].insert(j)
+          support[j].insert(i)
+        }
+      }
+      let most = support.map(\.count).max() ?? 0
+      let leaders = matches.indices.filter { support[$0].count == most }
+      guard let first = leaders.first else { throw Failure.mismatch }
+      var finalists = leaders.map { matches[$0] }
+      // Two agreeing releases beat two unrelated outliers. If two different
+      // clocks have equal support, the search order mustn't break that tie.
+      if most == 1 || !leaders.allSatisfy({ support[$0].isSuperset(of: leaders) }) {
+        // A matching single can disambiguate otherwise equal compilations.
+        // Never use this shortcut to widen the duration window.
+        if matches[first].rank.needsConfirmation { throw Failure.mismatch }
+        finalists = finalists.filter(\.single)
+        guard finalists.count == 1 else { throw Failure.mismatch }
+      }
+      // Prefer real word timing, then the single. The stable catalog ID only
+      // breaks ties between equivalent clocks, never two competing versions.
+      let selected = finalists.max { a, b in
+        if a.rank != b.rank { return a.rank < b.rank }
+        let wordsA = a.cues.contains { !$0.spans.isEmpty }
+        let wordsB = b.cues.contains { !$0.spans.isEmpty }
+        if wordsA != wordsB { return !wordsA }
+        if a.single != b.single { return !a.single }
+        return a.id > b.id
+      }
+      guard let selected else { throw Failure.mismatch }
+      return selected.result
+    }
   }
 
   public struct Alternative: Identifiable, Sendable {
@@ -200,12 +294,15 @@ public actor LyricsLibrary {
     init(from decoder: any Decoder) { record = try? Record(from: decoder) }
   }
 
-  public func alternatives(_ song: Recording, appID: String) async throws -> [Alternative] {
+  public func alternatives(_ song: Recording, appID: String, credits: String? = nil) async throws
+    -> [Alternative]
+  {
     let request = try Self.request(song, appID: appID, version: "1.0")
-    for query in LyricMatch(song, credits: nil).queries {
+    let matcher = LyricMatch(song, credits: credits)
+    for query in matcher.queries {
       let rows = try await search(query, using: request)
       var items = [Alternative]()
-      for row in rows {
+      for (row, _) in Self.ranked(rows, for: song, matcher: matcher) {
         try Task.checkCancellation()
         guard let id = row.id,
           let result = try? Self.decode(row, duration: song.duration), result.score != nil
@@ -215,10 +312,7 @@ public actor LyricsLibrary {
             id: id, name: row.trackName, artist: row.artistName, album: row.albumName ?? "",
             seconds: Int(row.duration.rounded()), result: result))
       }
-      if !items.isEmpty {
-        let seconds = Int((Double(song.duration) / 1e6).rounded())
-        return items.sorted { abs($0.seconds - seconds) < abs($1.seconds - seconds) }
-      }
+      if !items.isEmpty { return items }
     }
     return []
   }
