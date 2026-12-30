@@ -34,7 +34,7 @@ def reference(path,kind):
     if uid(path) not in objects:
         children.append(add(path,'PBXFileReference',path=path,lastKnownFileType=kind,sourceTree='<group>'))
     return uid(path)
-build_numbers={"Mac":"47","Phone":"45","TV":"46"}
+build_numbers={"Mac":"48","Phone":"48","TV":"48"}
 prefix="$(AKSARA_BUNDLE_PREFIX)"
 app_id="$(AKSARA_APP_ID)"
 drive_group="$(AppIdentifierPrefix)"+app_id+".drive-display"

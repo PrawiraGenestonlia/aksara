@@ -1,8 +1,7 @@
 import AksaraKit
 import Foundation
 
-/// Rank plausible releases. A duration outside the exact lookup window
-/// always needs independent timing evidence from another search result.
+/// Rank plausible releases. Always prefer the player's duration window.
 struct LyricMatch {
   struct Query: Equatable {
     let title, artist: String
@@ -11,11 +10,22 @@ struct LyricMatch {
   struct Rank: Equatable, Comparable {
     let release, exactAlbum, credit, guest, soundtrack: Bool
     let distance: Micros
-    var needsConfirmation: Bool { distance > Recording.durationTolerance }
+    var outsideTolerance: Bool { distance > Recording.durationTolerance }
+
+    // A catalog can include a few extra seconds of silence. Only take this
+    // path after checking every plausible result for competing timelines.
+    func acceptsAlone(for duration: Micros, cues: [Cue]) -> Bool {
+      guard outsideTolerance else { return true }
+      guard exactAlbum, credit, guest, soundtrack,
+        distance <= min(3_500_000, duration * 15 / 1000),
+        let first = cues.first(where: { !$0.motif.isEmpty })
+      else { return false }
+      return cues.contains { $0.start > first.start && !$0.motif.isEmpty }
+    }
 
     static func < (a: Self, b: Self) -> Bool {
-      if a.needsConfirmation != b.needsConfirmation { return a.needsConfirmation }
-      if a.needsConfirmation && a.distance != b.distance { return a.distance > b.distance }
+      if a.outsideTolerance != b.outsideTolerance { return a.outsideTolerance }
+      if a.outsideTolerance && a.distance != b.distance { return a.distance > b.distance }
       if a.release != b.release { return !a.release }
       if a.exactAlbum != b.exactAlbum { return !a.exactAlbum }
       if a.credit != b.credit { return !a.credit }
@@ -33,9 +43,9 @@ struct LyricMatch {
 
   init(_ song: Recording, credits: String?) {
     self.song = song
-    self.credits = Self.lineup(credits ?? song.artist)
     let original = Query(title: song.title, artist: song.artist)
     title = Title(song.title)
+    self.credits = Self.lineup(credits ?? song.artist)
     name = Self.titleKey(title.base)
     album = Self.albumKey(song.album)
     let shorter = Query(title: title.base, artist: Self.lead(song.artist))
@@ -99,18 +109,17 @@ struct LyricMatch {
     let guest: String?
     init(_ raw: String) {
       let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-      let pattern = #"(?i)\s+[\(\[]?(?:feat\.?|ft\.?|featuring)\s+[^\(\)\[\]]+[\)\]]?$"#
-      guard let range = value.range(of: pattern, options: .regularExpression),
-        LyricMatch.editions(LyricMatch.key(String(value[range]))).isEmpty
+      guard let tag = value.firstMatch(
+        of: #/(?i)\s+(?:[-–—]\s+)?[(\[]?(?:feat\.?|ft\.?|featuring)\s+([^()\[\]]+)[)\]]?$/#
+      ), tag.1.firstMatch(of: #/\s+[-–—]\s+/#) == nil,
+        LyricMatch.editions(LyricMatch.key(String(tag.1))).isEmpty
       else {
         base = value
         guest = nil
         return
       }
-      base = String(value[..<range.lowerBound])
-      let credit = String(value[range]).split(whereSeparator: \.isWhitespace).dropFirst()
-        .joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ")]"))
-      guest = LyricMatch.key(credit)
+      base = String(value[..<tag.range.lowerBound])
+      guest = LyricMatch.key(String(tag.1))
     }
   }
 
@@ -127,8 +136,15 @@ struct LyricMatch {
   private static func lineup(_ value: String) -> [String] {
     let name = Credit(key(value))
     let main = name.base.replacingOccurrences(of: " & ", with: ",")
-    return main.split { ",;\u{0}".contains($0) }.map { key(String($0)) }
-      + (name.guest.map { [$0] } ?? [])
+    let artists = main.split { ",;\u{0}".contains($0) }.map { key(String($0)) }
+    return including(name.guest, in: artists)
+  }
+
+  // Mac can put the guest only in the title. Connect can repeat the same
+  // guest in its artist list. Keep the original list for lead-only checks.
+  private static func including(_ guest: String?, in artists: [String]) -> [String] {
+    guard let guest, !artists.contains(guest) else { return artists }
+    return artists + [guest]
   }
 
   private static func editions(_ value: String) -> Set<Substring> {
@@ -152,9 +168,8 @@ struct LyricMatch {
     if let source = title.soundtrack, let other = otherTitle.soundtrack, source != other {
       return nil
     }
-    let complete = title.guest == otherTitle.guest
     // A missing guest tag is common. A conflicting guest is a different version.
-    if !complete, let guest = otherTitle.guest {
+    if let guest = otherTitle.guest, title.guest != guest {
       guard title.guest == nil, credits.dropFirst().contains(guest) else { return nil }
     }
     let other = Self.albumKey(candidate.album)
@@ -179,7 +194,8 @@ struct LyricMatch {
       }
     }
     let credited = Self.key(candidate.artist)
-    let full = !credits.isEmpty && Self.lineup(credited) == credits
+    let lineup = Self.including(otherTitle.guest, in: Self.lineup(credited))
+    let full = !credits.isEmpty && lineup == Self.including(title.guest, in: credits)
     let primary = credited == Self.key(song.artist)
     guard full || primary || credited == artist else { return nil }
     let difference = abs(candidate.duration - song.duration)
@@ -190,15 +206,14 @@ struct LyricMatch {
       return nil
     }
     if difference > Recording.durationTolerance {
-      // Releases can differ in trailing silence. A single result is never
-      // enough to relax the duration check, even for an exact title.
-      guard full, complete, difference <= min(6_000_000, song.duration / 100 * 3) else {
+      // Larger differences still require agreement between releases.
+      guard full, difference <= min(6_000_000, song.duration / 100 * 3) else {
         return nil
       }
     }
     return Rank(
       release: release, exactAlbum: release && Self.key(song.album) == Self.key(candidate.album),
-      credit: full, guest: complete,
+      credit: full, guest: title.guest == otherTitle.guest || full,
       soundtrack: title.soundtrack == otherTitle.soundtrack, distance: difference)
   }
 }

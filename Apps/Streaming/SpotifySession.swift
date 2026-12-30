@@ -982,22 +982,21 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             // The user starts a track in a different app while the viewer waits.
             try? await Task.sleep(for: .seconds(13))
             guard !Task.isCancelled else { return }
-            let album = previewArguments.contains("--search-proof") ? "Cover Sessions" : "After Rain"
-            let report = """
-              {"device":{"is_active":true,"is_private_session":false,"type":"Speaker","name":"Kitchen speaker","id":"remote"},
-               "item":{"id":"afterRain","name":"After Rain","type":"track","artists":[{"name":"Still Water"}],
-               "album":{"name":"\(album)"},"duration_ms":120000},"currently_playing_type":"track",
-               "progress_ms":21000,"is_playing":true}
-              """
+            let search = previewArguments.contains("--search-proof")
             for step in 0..<14 {
               guard !Task.isCancelled else { return }
-              let progress = step < 5 ? 21000 + step * 2000 : 2000
-              var body = report.replacingOccurrences(of: "21000", with: String(progress))
-              if step >= 5 {
-                body = body.replacingOccurrences(of: "After Rain", with: "Quiet Crossing")
-                  .replacingOccurrences(of: "afterRain", with: "quietCrossing")
-                  .replacingOccurrences(of: "\"is_playing\":true", with: "\"is_playing\":false")
-              }
+              let first = step < 5
+              let featured = !first && search
+              let title = first ? "After Rain" : "Quiet Crossing"
+              let album = search ? (first ? "Cover Sessions" : "Harbour") : title
+              let guest = featured ? #",{"name":"Bay"}"# : ""
+              let body = """
+                {"device":{"is_active":true,"is_private_session":false,"type":"Speaker","name":"Kitchen speaker","id":"remote"},
+                 "item":{"id":"\(first ? "afterRain" : "quietCrossing")","name":"\(title)\(featured ? " - feat. Bay" : "")",
+                 "type":"track","artists":[{"name":"Still Water"}\(guest)],
+                 "album":{"name":"\(album)"},"duration_ms":\(featured ? 241123 : 120000)},"currently_playing_type":"track",
+                 "progress_ms":\(first ? 21000 + step * 2000 : 2000),"is_playing":\(first)}
+                """
               let now = uptime()
               follow(Data(body.utf8), code: 200, start: now, end: now)
               try? await Task.sleep(for: .seconds(2))

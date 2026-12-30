@@ -348,6 +348,169 @@ func libraryMatchesCoverCollections(reverse: Bool) async throws {
   #expect(signedIn.score?.cues == found.score?.cues)
 }
 
+private func connectTrack(_ song: Recording, guest: String? = nil) throws -> PlayingTrack {
+  let artists = ([song.artist] + (guest.map { [$0] } ?? [])).map { ["name": $0] }
+  let item: [String: Any] = [
+    "name": song.title, "type": "track", "artists": artists,
+    "album": ["name": song.album], "duration_ms": song.duration / 1000,
+  ]
+  let report: [String: Any] = [
+    "device": ["is_active": true, "is_private_session": false, "type": "Smartphone"],
+    "item": item, "progress_ms": 89_000, "is_playing": true,
+  ]
+  let body = try JSONSerialization.data(withJSONObject: report)
+  return try #require(PlayingTrack(body: body, sent: 0, received: 0))
+}
+
+// The local Spotify player reports 241123 ms. Only one of the nearby
+// results has the same album and full credits. All cue text is synthetic.
+@Test(arguments: [false, true])
+func libraryMatchesExactReleaseAcrossPlayers(reverse: Bool) async throws {
+  let title = "那些你很冒險的夢"
+  let artist = "JJ Lin"
+  let album = "學不會"
+  #if os(macOS)
+    let song = try #require(
+      DesktopSpotify.recording(
+        id: "spotify:track:example", name: title, artist: artist, album: album, duration: 241_123))
+  #else
+    let song = Recording(title: title, artist: artist, album: album, duration: 241_123_000)
+  #endif
+  let entries: [[String: Any]] = [
+    ["id": 101, "duration": 244, "syncedLyrics": "[00:15]Start\n[01:52]Marker\n[02:05]End"],
+    ["artistName": "JJ Lin 林俊傑", "albumName": "學不會 Never Learn", "duration": 244],
+    ["artistName": "JJ Lin (林俊傑)", "albumName": "Lost N Found (學不會)", "duration": 245],
+    ["artistName": "林俊傑 JJ Lin", "duration": 246],
+    ["duration": 253],
+    ["trackName": title + " (JJ20版)", "duration": 288],
+    ["trackName": title + " (JJ20版)", "duration": 322],
+  ]
+  let rows = try results(
+    (reverse ? entries.reversed() : entries).map {
+      $0.merging(["artistName": artist, "trackName": title, "albumName": album]) { old, _ in old }
+    })
+  let longer = try fixture([
+    "trackName": title, "artistName": artist, "albumName": album, "duration": 244,
+  ])
+  let library = LyricsLibrary { request in
+    if request.url?.path == "/api/get" {
+      return reverse ? .init(status: 200, data: longer) : .init(status: 404)
+    }
+    return .init(status: 200, data: rows)
+  }
+  let choices = try await library.alternatives(song, appID: appID, credits: artist)
+  #expect(choices.count == entries.count)
+  #expect(choices.first?.id == 101)
+  let found = try await library.lookup(song, appID: appID, credits: artist)
+  let score = try #require(found.score)
+  #expect(score.cues == choices.first?.result.score?.cues)
+  #expect(score.duration == 241_123_000)
+  #expect(score.indices(at: 113_000_000) == [1])
+  #expect(score.cues.map(\.start) == [15_000_000, 112_000_000, 125_000_000])
+
+  let player = try connectTrack(song)
+  let signedIn = try await library.lookup(player.song, appID: appID, credits: player.artists)
+  #expect(signedIn.score?.cues == score.cues)
+}
+
+@Test func libraryMatchesOnlyTimedSingleOnBothPlayers() async throws {
+  let song = Recording(title: "嚣张", artist: "en王翊恩", album: "嚣张", duration: 250_648_000)
+  let rows = try results([
+    [
+      "trackName": song.title, "artistName": song.artist, "albumName": song.album, "duration": 253,
+      "syncedLyrics": "[00:13]Start\n[01:36]In view\n[02:04]Last",
+    ]
+  ])
+  let library = LyricsLibrary { request in
+    request.url?.path == "/api/get" ? .init(status: 404) : .init(status: 200, data: rows)
+  }
+  let player = try connectTrack(song)
+  let manual = try await library.alternatives(song, appID: appID)
+  #expect(manual.count == 1)
+  for (track, credits) in [(song, song.artist), (player.song, player.artists)] {
+    let found = try await library.lookup(track, appID: appID, credits: credits)
+    #expect(found.score?.indices(at: 97_000_000) == [1])
+    #expect(found.score?.cues == manual.first?.result.score?.cues)
+  }
+}
+
+@Test(arguments: [false, true])
+func libraryGuestCreditsAcrossPlayers(inTitle: Bool) async throws {
+  let artist = "We The Kings"
+  let guest = "Elena Coats"
+  let song = Recording(
+    title: "Sad Song - feat. Elena Coats", artist: artist, album: "Example", duration: 222_000_000)
+  let player = try connectTrack(song, guest: guest)
+  let rows = try results([
+    [
+      "trackName": "Sad Song (feat. Someone Else)", "artistName": artist, "albumName": song.album,
+      "duration": 222,
+    ],
+    [
+      "trackName": inTitle ? "Sad Song (feat. Elena Coats)" : "Sad Song",
+      "artistName": inTitle ? artist : artist + ", " + guest, "albumName": song.album,
+      "duration": 224, "syncedLyrics": "[00:03]Start\n[01:28]Marker",
+    ],
+  ])
+  for (track, credits) in [(song, song.artist), (player.song, player.artists)] {
+    let matcher = LyricMatch(track, credits: credits)
+    #expect(matcher.queries.last == .init(title: "Sad Song", artist: artist))
+    let library = LyricsLibrary { request in
+      let url = try #require(request.url)
+      let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+      guard url.path == "/api/search",
+        fields?.contains(.init(name: "track_name", value: "Sad Song")) == true
+      else { return .init(status: 404) }
+      return .init(status: 200, data: rows)
+    }
+    let found = try await library.lookup(track, appID: appID, credits: credits)
+    #expect(found.score?.indices(at: 89_000_000) == [1])
+    #expect(found.score?.cues.last?.start == 88_000_000)
+  }
+}
+
+@Test func libraryCloseTimingRequiresOneUnambiguousRelease() async throws {
+  var song = file
+  song.duration = 241_123_000
+  let close: [String: Any] = ["duration": 244]
+  let cases: [[[String: Any]]] = [
+    [["duration": 244, "albumName": "CD - EP"]],
+    [["duration": 244, "albumName": "Different album"]],
+    [["duration": 244, "trackName": file.title + " (From \"Another Film\")"]],
+    [["duration": 244, "syncedLyrics": "[00:10]Only one line"]],
+    [["duration": 244, "syncedLyrics": "[00:10]First\n[00:10]Duplicate time"]],
+    [["duration": 244, "syncedLyrics": "[00:10]First\n[00:19]..."]],
+    [["duration": 244, "syncedLyrics": "[00:10]Marker\n[04:02]Outside playback"]],
+    [["duration": 245]],
+    [close, ["duration": 244, "syncedLyrics": "[00:08]First\n[00:14]Second"]],
+  ]
+  for entries in cases {
+    let rows = try results(entries)
+    let library = LyricsLibrary { request in
+      request.url?.path == "/api/get" ? .init(status: 404) : .init(status: 200, data: rows)
+    }
+    await #expect(throws: Failure.mismatch) { try await library.lookup(song, appID: appID) }
+  }
+}
+
+@Test func libraryCloseTimingHasAbsoluteAndRelativeLimits() throws {
+  let cues = try #require(try LyricsLibrary.match(fixture(), to: file).score?.cues)
+  for (length, limit) in [(200_000_000, 3_000_000), (300_000_000, 3_500_000)] as [(Micros, Micros)] {
+    var song = file
+    song.duration = length
+    let matcher = LyricMatch(song, credits: song.artist)
+    var candidate = song
+    for direction: Micros in [-1, 1] {
+      candidate.duration = length + direction * limit
+      let boundary = try #require(matcher.rank(candidate))
+      #expect(boundary.acceptsAlone(for: length, cues: cues))
+      candidate.duration += direction
+      let beyond = try #require(matcher.rank(candidate))
+      #expect(!beyond.acceptsAlone(for: length, cues: cues))
+    }
+  }
+}
+
 @Test func libraryCoverCollectionsKeepRecordingBoundaries() throws {
   let song = Recording(
     title: "Tide", artist: "Pier", album: "Winter Cover Sessions", duration: 192_250_000)
@@ -499,6 +662,18 @@ func libraryMatchesCoverCollections(reverse: Bool) async throws {
   }
   #expect(match.rank(row("Ferry")) != nil)
   #expect(match.rank(row("Ferry [ft. Bay]")) != nil)
+  for suffix in [" - feat. Bay", " – ft. Bay", " — featuring Bay"] {
+    let version = LyricMatch(row("Ferry" + suffix), credits: "Water, Bay")
+    #expect(version.queries.last?.title == "Ferry")
+    #expect(version.rank(row("Ferry", "Water & Bay"))?.credit == true)
+    #expect(version.rank(row("Ferry (feat. Other)")) == nil)
+    #expect(version.rank(row("Ferry", "Water, Other")) == nil)
+    #expect(version.rank(row("Ferry - feat. Bay - Piano Version")) == nil)
+  }
+  let band = LyricMatch(row("Ferry (feat. Bay)", "Water, Air"), credits: nil)
+  var unrelated = row("Ferry")
+  unrelated.album = "Other"
+  #expect(band.rank(unrelated) == nil)
   #expect(match.rank(row("Ferry (feat. Other)")) == nil)
   #expect(match.rank(row("Ferry (feat. Bay) - Live")) == nil)
   #expect(match.rank(row("Ferry", "Water, Other")) == nil)

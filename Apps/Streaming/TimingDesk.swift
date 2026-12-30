@@ -19,13 +19,19 @@ import SwiftUI
       let title = fields["track_name"] ?? ""
       let opening =
         title == "Quiet Crossing" ? "The ferry turns to silver" : "A ripple on the water"
-      let delayed = previewArguments.contains("--search-proof") && title == "After Rain"
-      if delayed && parts.path == "/api/get" { throw LyricsLibrary.Failure.missing }
+      let search = previewArguments.contains("--search-proof")
+      let delayed = search && title == "After Rain"
+      let featured = search && title == "Quiet Crossing"
+      if search && parts.path == "/api/get" { throw LyricsLibrary.Failure.missing }
+      // The paused second track can only match after dropping the guest
+      // suffix from the query and checking the credits on a 244 s release.
+      if search && !delayed && !featured { return Data("[]".utf8) }
       let row: [String: Any] = [
-        "id": 7, "trackName": title, "artistName": fields["artist_name"] ?? "",
+        "id": 7, "trackName": title,
+        "artistName": featured ? "Still Water, Bay" : fields["artist_name"] ?? "",
         "albumName": fields["album_name"] ?? (delayed ? "Cover Collaborations" : "Harbour"),
         "instrumental": false,
-        "duration": Double(fields["duration"] ?? "") ?? (delayed ? 120 : 186),
+        "duration": Double(fields["duration"] ?? "") ?? (delayed ? 120 : featured ? 244 : 186),
         "syncedLyrics":
           "[00:00.00]\(opening)\n[00:06.00]Fold the moon into the tide\n[00:12.00]The last boat slips away\n[00:20.00]Lanterns drift across the bay\n[00:32.00]Carry the light\n[00:46.00]Follow the current",
       ]

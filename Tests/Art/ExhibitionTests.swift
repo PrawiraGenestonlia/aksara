@@ -87,7 +87,9 @@ import XCTest
     XCTAssertFalse(app.buttons["Lyrics"].exists)
     XCTAssertFalse(app.buttons["Open Library"].exists)
     try await capture("FollowingPlayer")
-    XCTAssertTrue(ink.wait(for: \.label, toEqual: "The ferry turns to silver", timeout: 15))
+    // The next track is paused. Its only timed result lists the guest in
+    // the artist field and runs 2.877 s longer than the player reports.
+    XCTAssertTrue(ink.wait(for: \.label, toEqual: "The ferry turns to silver", timeout: 20))
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 4))
     XCTAssertFalse(app.staticTexts[waiting].exists)
   }

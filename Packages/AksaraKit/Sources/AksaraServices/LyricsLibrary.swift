@@ -165,7 +165,7 @@ public actor LyricsLibrary {
     for (row, rank) in ranked(rows, for: song, matcher: matcher) {
       guard let rank else { break }
       try Task.checkCancellation()
-      if let best = matches.first, !best.rank.needsConfirmation && best.rank != rank { break }
+      if let best = matches.first, !best.rank.outsideTolerance && best.rank != rank { break }
       guard let id = row.id, let result = try? decode(row, duration: song.duration),
         let timing = result.score
       else { continue }
@@ -177,7 +177,9 @@ public actor LyricsLibrary {
     }
     guard let best = matches.first else { return nil }
     if matches.count == 1 {
-      guard !best.rank.needsConfirmation else { throw Failure.mismatch }
+      guard best.rank.acceptsAlone(for: song.duration, cues: best.cues) else {
+        throw Failure.mismatch
+      }
       return best.result
     }
     return try TimedMatch.choose(matches)
@@ -211,7 +213,7 @@ public actor LyricsLibrary {
           j += 1
         }
       }
-      return shared >= required && (!rank.needsConfirmation || shared >= 2)
+      return shared >= required && (!rank.outsideTolerance || shared >= 2)
     }
 
     static func choose(_ matches: [Self]) throws -> Result {
@@ -232,7 +234,7 @@ public actor LyricsLibrary {
       if most == 1 || !leaders.allSatisfy({ support[$0].isSuperset(of: leaders) }) {
         // A matching single can disambiguate otherwise equal compilations.
         // Never use this shortcut to widen the duration window.
-        if matches[first].rank.needsConfirmation { throw Failure.mismatch }
+        if matches[first].rank.outsideTolerance { throw Failure.mismatch }
         finalists = finalists.filter(\.single)
         guard finalists.count == 1 else { throw Failure.mismatch }
       }
